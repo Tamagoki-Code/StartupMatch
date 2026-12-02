@@ -294,14 +294,15 @@ function IconAlertTriangle({ size = 16 }: { size?: number }) {
 
 // ─── Brand ─────────────────────────────────────────────────────────────────────
 
-function BrandLogo({ compact = false }: { compact?: boolean }) {
+function BrandLogo({ compact = false, subtitle = true }: { compact?: boolean; subtitle?: boolean }) {
+  const markSize = subtitle ? 36 : 26
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
       <div
         style={{
-          width: 36,
-          height: 36,
-          borderRadius: 9,
+          width: markSize,
+          height: markSize,
+          borderRadius: subtitle ? 9 : 7,
           flexShrink: 0,
 
           background: "rgba(255,255,255,0.16)",
@@ -315,7 +316,7 @@ function BrandLogo({ compact = false }: { compact?: boolean }) {
         }}
       >
         {/* Same mark as public/favicon.svg: two overlapping circles, the match. */}
-        <svg width="22" height="22" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+        <svg width={subtitle ? 22 : 16} height={subtitle ? 22 : 16} viewBox="0 0 26 26" fill="none" aria-hidden="true">
           <path d="M13 6.66a7.5 7.5 0 010 12.68 7.5 7.5 0 010-12.68z" fill="#93C5FD" />
           <circle cx="9" cy="13" r="7.5" stroke="#fff" strokeWidth="2.6" />
           <circle cx="17" cy="13" r="7.5" stroke="#fff" strokeWidth="2.6" />
@@ -326,23 +327,25 @@ function BrandLogo({ compact = false }: { compact?: boolean }) {
           <div
             style={{
               fontWeight: 700,
-              fontSize: 16,
+              fontSize: subtitle ? 16 : 13,
               color: "#fff",
               letterSpacing: "-0.02em",
             }}
           >
             Startup-Match
           </div>
-          <div
-            style={{
-              fontSize: 10.5,
-              color: "rgba(255,255,255,0.7)",
-              fontWeight: 500,
-              marginTop: 2,
-            }}
-          >
-            Tagum City Developer Platform
-          </div>
+          {subtitle && (
+            <div
+              style={{
+                fontSize: 10.5,
+                color: "rgba(255,255,255,0.7)",
+                fontWeight: 500,
+                marginTop: 2,
+              }}
+            >
+              Tagum City Developer Platform
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -1190,37 +1193,25 @@ export default function AuthPage({ onSignedIn }: {
           paddingBottom: footerHeight + 16,
         }}
       >
-        {/* Mobile / tablet top banner (<1024px) */}
+        {/* Mobile / tablet top strip (<1024px) — just enough brand to say
+            whose form this is once the left panel's full lockup is gone;
+            the `display: flex` used to live inline here too, which beat
+            `lg:hidden`'s `display: none` at every width (inline style always
+            wins over a class) and was why this never actually hid on desktop. */}
         <div
-          className="lg:hidden"
+          className="flex lg:hidden"
           style={{
-            height: 120,
+            height: 56,
             flexShrink: 0,
+            padding: "0 20px",
 
             background:
               "linear-gradient(165deg, #2563EB 0%, #1D4ED8 60%, #1E3A8A 100%)",
 
-            display: "flex",
             alignItems: "center",
-            justifyContent: "center",
-
-            position: "relative",
-            overflow: "hidden",
           }}
         >
-          <div
-            style={{
-              position: "absolute",
-              top: -80,
-              right: -80,
-              width: 240,
-              height: 240,
-              borderRadius: "50%",
-              background:
-                "radial-gradient(circle, rgba(255,255,255,0.12), transparent 65%)",
-            }}
-          />
-          <BrandLogo />
+          <BrandLogo subtitle={false} />
         </div>
 
         {/* Form container */}
