@@ -12058,6 +12058,13 @@ function MilestoneTrackingPage({
 
   const [panelOpen, setPanelOpen] = useState(false);
 
+  // The Feedback panel only exists in the milestone-tracking view below (the
+  // one reached when clientNav isn't any of the other named tabs) — the
+  // button lived in the shared topbar above every tab, so pressing it on
+  // Overview/Messages/Settings/etc. flipped panelOpen with nothing on
+  // screen to show for it.
+  const onMilestoneTab = !["overview", "specform", "contracts", "auditlog", "messages", "settings"].includes(clientNav);
+
   const feedEndRef = useRef<HTMLDivElement>(null);
 
   const project = useProjectStore();
@@ -12353,60 +12360,62 @@ function MilestoneTrackingPage({
                 ⚠ Active Dispute
               </span>
             )}
-            <button
-              onClick={() => setPanelOpen((v) => !v)}
-              style={{
-                display: "flex",
-
-                alignItems: "center",
-
-                gap: 6,
-
-                padding: "7px 14px",
-
-                borderRadius: 8,
-
-                background: panelOpen ? "#EFF6FF" : "#fff",
-
-                border: `1px solid ${panelOpen ? "#BFDBFE" : "#E2E8F0"}`,
-
-                color: panelOpen ? "#2563EB" : "#475569",
-
-                fontSize: 12.5,
-
-                fontWeight: 600,
-
-                cursor: "pointer",
-
-                fontFamily: "Inter, sans-serif",
-
-                transition: "all 0.12s",
-              }}
-            >
-              <IconMessages size={15} />
-              {!isMobile && "Feedback"}&nbsp;
-              <span
+            {onMilestoneTab && (
+              <button
+                onClick={() => setPanelOpen((v) => !v)}
                 style={{
-                  background: "#DC2626",
+                  display: "flex",
 
-                  color: "#fff",
+                  alignItems: "center",
 
-                  borderRadius: 99,
+                  gap: 6,
 
-                  fontSize: 10,
+                  padding: "7px 14px",
 
-                  fontWeight: 700,
+                  borderRadius: 8,
 
-                  padding: "1px 5px",
+                  background: panelOpen ? "#EFF6FF" : "#fff",
 
-                  minWidth: 16,
+                  border: `1px solid ${panelOpen ? "#BFDBFE" : "#E2E8F0"}`,
 
-                  textAlign: "center",
+                  color: panelOpen ? "#2563EB" : "#475569",
+
+                  fontSize: 12.5,
+
+                  fontWeight: 600,
+
+                  cursor: "pointer",
+
+                  fontFamily: "Inter, sans-serif",
+
+                  transition: "all 0.12s",
                 }}
               >
-                {messages.length}
-              </span>
-            </button>
+                <IconMessages size={15} />
+                {!isMobile && "Feedback"}&nbsp;
+                <span
+                  style={{
+                    background: "#DC2626",
+
+                    color: "#fff",
+
+                    borderRadius: 99,
+
+                    fontSize: 10,
+
+                    fontWeight: 700,
+
+                    padding: "1px 5px",
+
+                    minWidth: 16,
+
+                    textAlign: "center",
+                  }}
+                >
+                  {messages.length}
+                </span>
+              </button>
+            )}
             <HelpButton /><NotificationBell />
             {onLogout && (
               <button
