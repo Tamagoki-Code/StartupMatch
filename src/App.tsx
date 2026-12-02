@@ -113,7 +113,7 @@ import {
   searchMessageableProfiles,
 } from "./messages";
 import type { MessageableProfile } from "./messages";
-import { HelpButton, SupportTicketsPage } from "./SupportTickets";
+import { HelpButton, FloatingHelpButton, SupportTicketsPage } from "./SupportTickets";
 import { projectDuration, projectTimeline } from "./timeline";
 import { uploadVerificationDocument } from "./cloudinary";
 import { useMyAvatarUrl, setMyAvatarUrl } from "./avatar";
@@ -7265,6 +7265,25 @@ function SprintOverview({
 }) {
   const project = useProjectStore();
 
+  // A real account with no awarded contract yet has nothing to show here —
+  // don't display the demo/seed project as if it were theirs (same class
+  // of bug already fixed on SprintDashboard and the enterprise Overview).
+  if (getCachedAuthProfile() && !isUsingRealContract()) {
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+        <Card>
+          <EmptyState
+            message={
+              hasAttemptedContractLoad()
+                ? "No active contract yet. Bid on a project in the Marketplace — once a client awards your bid, it shows up here."
+                : "Loading your contract…"
+            }
+          />
+        </Card>
+      </div>
+    );
+  }
+
   const stacked = isMobile || isTablet;
 
   const completed = project.phases.filter(
@@ -10323,7 +10342,16 @@ function ClientSidebar({
   const project = useProjectStore();
   const contracts = useContractSummaries();
   const hasRealContract = isUsingRealContract();
-  const showActiveContract = !getCachedAuthProfile() || hasRealContract;
+  const isReal = !!getCachedAuthProfile();
+  // The widget used to hide entirely whenever there was no AWARDED contract
+  // yet, even if the enterprise had posted projects waiting on bids — so
+  // "Active Contract" only ever reflected a subset of what they'd posted.
+  const [postedCount, setPostedCount] = useState(0);
+  useEffect(() => {
+    if (!isReal || hasRealContract) return;
+    fetchMyPostedProjects().then((p) => setPostedCount(p.length)).catch(() => {});
+  }, [isReal, hasRealContract]);
+  const showActiveContract = !isReal || hasRealContract || postedCount > 0;
   // Admin never renders this sidebar (it gets AdminSidebar instead, same as
   // every other page it can reach — see the page === "milestone" branch).
   const visibleItems = clientNavItems;
@@ -10449,9 +10477,13 @@ function ClientSidebar({
               marginBottom: 3,
             }}
           >
-            Active Contract
+            {hasRealContract ? "Active Contract" : "Posted Projects"}
           </div>
-          {hasRealContract && contracts.length > 1 ? (
+          {!hasRealContract && isReal ? (
+            <div style={{ fontSize: 12, fontWeight: 700, color: "#0F172A", lineHeight: 1.3 }}>
+              {postedCount} posted, none awarded yet
+            </div>
+          ) : hasRealContract && contracts.length > 1 ? (
             <select
               value={project.id}
               onChange={(e) => selectContract(e.target.value)}
@@ -10815,7 +10847,7 @@ function ClientOverview({ isMobile, onNavigate }: { isMobile: boolean; onNavigat
   );
 }
 
-function ProjectContractsView({ onPostProject, isMobile }: { onPostProject: () => void; isMobile?: boolean }) {
+function ProjectContractsView({ onPostProject, onSelectContract, isMobile }: { onPostProject: () => void; onSelectContract?: (contractId: string) => void; isMobile?: boolean }) {
   // Error handling: guard against empty project during reset
   const project = useProjectStore();
   const safeProject = project ?? { project: "—", client: "—", totalBudget: 0, started: "—" } as unknown as typeof project;
@@ -10833,6 +10865,11 @@ function ProjectContractsView({ onPostProject, isMobile }: { onPostProject: () =
     fetchMyPostedProjects().then(setPosted).catch(() => {});
   }, [isReal]);
 
+  // Project -> awarded contract id, so a row for an Awarded project can jump
+  // straight to its Milestone Tracking instead of doing nothing on click.
+  const contractSummaries = useContractSummaries();
+  const contractIdByProject = new Map(contractSummaries.map((c) => [c.projectId, c.id]));
+
   const contracts = isReal
     ? posted.map((p) => ({
         id: p.id,
@@ -10842,11 +10879,12 @@ function ProjectContractsView({ onPostProject, isMobile }: { onPostProject: () =
         budget: p.budget,
         date: p.postedAt,
         bidCount: p.bidCount,
+        contractId: contractIdByProject.get(p.id),
       }))
     : [
-        { id: "c1", title: safeProject.project, client: safeProject.client, status: "Active", budget: formatPeso(safeProject.totalBudget), date: safeProject.started, bidCount: 0 },
-        { id: "c2", title: "Retail POS & Inventory System", client: "CityMall Tagum", status: "Completed", budget: "₱32,000", date: "Jul 2025", bidCount: 0 },
-        { id: "c3", title: "Harvest Yield Analytics", client: "Mindanao Agri Holdings", status: "Pending Review", budget: "₱18,000", date: "Aug 2025", bidCount: 0 },
+        { id: "c1", title: safeProject.project, client: safeProject.client, status: "Active", budget: formatPeso(safeProject.totalBudget), date: safeProject.started, bidCount: 0, contractId: undefined as string | undefined },
+        { id: "c2", title: "Retail POS & Inventory System", client: "CityMall Tagum", status: "Completed", budget: "₱32,000", date: "Jul 2025", bidCount: 0, contractId: undefined as string | undefined },
+        { id: "c3", title: "Harvest Yield Analytics", client: "Mindanao Agri Holdings", status: "Pending Review", budget: "₱18,000", date: "Aug 2025", bidCount: 0, contractId: undefined as string | undefined },
       ];
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
@@ -10867,7 +10905,12 @@ function ProjectContractsView({ onPostProject, isMobile }: { onPostProject: () =
               <thead><tr style={{ background: "#F8FAFC" }}>{["Project", "Client", "Date", "Status", "Budget", "Bids"].map((h) => (<th key={h} style={{ padding: "10px 16px", textAlign: "left", fontSize: 11, fontWeight: 600, color: "#94A3B8", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid #E2E8F0", whiteSpace: "nowrap" }}>{h}</th>))}</tr></thead>
               <tbody>
                 {contracts.map((c) => (
-                  <tr key={c.id} style={{ borderBottom: "1px solid #F1F5F9" }}>
+                  <tr
+                    key={c.id}
+                    onClick={c.contractId ? () => onSelectContract?.(c.contractId!) : undefined}
+                    style={{ borderBottom: "1px solid #F1F5F9", cursor: c.contractId ? "pointer" : "default" }}
+                    title={c.contractId ? "Open this project's Milestone Tracking" : undefined}
+                  >
                     <td style={{ padding: "14px 16px", fontWeight: 600, color: "#0F172A", whiteSpace: "nowrap" }}>{c.title}</td>
                     <td style={{ padding: "14px 16px", color: "#475569", whiteSpace: "nowrap" }}>{c.client}</td>
                     <td style={{ padding: "14px 16px", color: "#64748B", whiteSpace: "nowrap" }}>{c.date}</td>
@@ -12060,11 +12103,15 @@ function MilestoneTrackingPage({
 
     status: clientStatus(p.status),
 
-    repoLink: p.client.repoLink,
+    // The "client_*" columns these used to read are never written by any
+    // submission path (submitPhase/resubmitPhase/updateRepoLink/etc. all
+    // write dev_*) — they were permanently empty, so the client always saw
+    // a stale/blank link no matter what the developer actually submitted.
+    repoLink: p.dev.repoLink,
 
-    prototypeLink: p.client.prototypeLink,
+    prototypeLink: p.dev.prototypeLink,
 
-    devNotes: p.client.updates,
+    devNotes: p.dev.updates,
 
     submittedAt: p.submittedAt,
 
@@ -12405,7 +12452,14 @@ function MilestoneTrackingPage({
             </div>
           ) : clientNav === "contracts" ? (
             <div style={{ flex: 1, minWidth: 0 }}>
-              <ProjectContractsView isMobile={isMobile} onPostProject={() => setClientNav("specform")} />
+              <ProjectContractsView
+                isMobile={isMobile}
+                onPostProject={() => setClientNav("specform")}
+                onSelectContract={(contractId) => {
+                  selectContract(contractId);
+                  setClientNav("milestone");
+                }}
+              />
             </div>
           ) : clientNav === "auditlog" ? (
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -16268,6 +16322,7 @@ export default function App() {
         minHeight: "100vh",
       }}
     >
+      {isAuthenticated && !showPending && <FloatingHelpButton />}
       {/* Page switcher strip — only after login, hides Login & Registration (auth) */}
       {/* Spec: "Only show after login" + "Hide Login & Registration screen in page switcher" */}
       {isAuthenticated && visiblePages.length > 0 && (

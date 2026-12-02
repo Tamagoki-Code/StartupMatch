@@ -1,10 +1,21 @@
 import { useRef, useState } from "react"
 
 import { extractTextFromPdf } from "./pdfText"
-import { computeAllRoleMatches, computeSingleRoleMatch, type HybridMatchResult } from "./matchEngine"
+import { computeAllRoleMatches, computeSingleRoleMatch, extractSkillsCanonical, type HybridMatchResult } from "./matchEngine"
 import { DEV_ROLES, type DevRole } from "./skillTaxonomy"
 import { saveResumeResult } from "./resumeStorage"
 import { getCachedAuthProfile } from "../supabaseAuth"
+import { getDevSnapshot, updateDevProfile } from "../devProfile"
+
+// Applies resume-extracted skills to the profile: replaces if it had none,
+// appends (de-duplicated) otherwise — never silently drops existing skills.
+function applyExtractedSkills(resumeText: string) {
+  const extracted = [...extractSkillsCanonical(resumeText)]
+  if (extracted.length === 0) return
+  const current = getDevSnapshot().profile.skills
+  const merged = current.length === 0 ? extracted : [...new Set([...current, ...extracted])]
+  updateDevProfile({ skills: merged })
+}
 
 type Mode = "auto" | "targeted"
 type Stage = "idle" | "loading-model" | "analyzing" | "done" | "error"
@@ -142,15 +153,26 @@ function RoleResultCard({ result, rank }: { result: HybridMatchResult; rank?: nu
   )
 }
 
+// Kept at module scope so the last analysis survives navigating away and
+// back to this tab — the page previously reset to blank every remount,
+// forcing a re-upload just to see a result you'd already gotten.
+let lastResult: {
+  mode: Mode
+  targetRole: DevRole
+  allResults: HybridMatchResult[] | null
+  singleResult: HybridMatchResult | null
+  savedNote: string | null
+} | null = null
+
 export default function ResumeCheckPage() {
-  const [mode, setMode] = useState<Mode>("auto")
-  const [targetRole, setTargetRole] = useState<DevRole>("Web Developer")
-  const [stage, setStage] = useState<Stage>("idle")
+  const [mode, setMode] = useState<Mode>(lastResult?.mode ?? "auto")
+  const [targetRole, setTargetRole] = useState<DevRole>(lastResult?.targetRole ?? "Web Developer")
+  const [stage, setStage] = useState<Stage>(lastResult ? "done" : "idle")
   const [modelProgress, setModelProgress] = useState(0)
   const [error, setError] = useState<string | null>(null)
-  const [allResults, setAllResults] = useState<HybridMatchResult[] | null>(null)
-  const [singleResult, setSingleResult] = useState<HybridMatchResult | null>(null)
-  const [savedNote, setSavedNote] = useState<string | null>(null)
+  const [allResults, setAllResults] = useState<HybridMatchResult[] | null>(lastResult?.allResults ?? null)
+  const [singleResult, setSingleResult] = useState<HybridMatchResult | null>(lastResult?.singleResult ?? null)
+  const [savedNote, setSavedNote] = useState<string | null>(lastResult?.savedNote ?? null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const isRealStudent = getCachedAuthProfile()?.role === "student"
@@ -171,6 +193,8 @@ export default function ResumeCheckPage() {
         return
       }
 
+      applyExtractedSkills(text)
+
       setStage("analyzing")
       const onProgress = (pct: number) => {
         setStage("loading-model")
@@ -181,22 +205,28 @@ export default function ResumeCheckPage() {
         const results = await computeAllRoleMatches(text, onProgress)
         setStage("done")
         setAllResults(results)
+        let savedNoteValue: string | null = null
         try {
           const saved = await saveResumeResult(file, results, text)
-          setSavedNote(saved ? "Saved to your profile." : null)
+          savedNoteValue = saved ? "Saved to your profile." : null
         } catch {
-          setSavedNote("Analyzed, but couldn't save to your profile — try again later.")
+          savedNoteValue = "Analyzed, but couldn't save to your profile — try again later."
         }
+        setSavedNote(savedNoteValue)
+        lastResult = { mode, targetRole, allResults: results, singleResult: null, savedNote: savedNoteValue }
       } else {
         const result = await computeSingleRoleMatch(text, targetRole, "", onProgress)
         setStage("done")
         setSingleResult(result)
+        let savedNoteValue: string | null = null
         try {
           const saved = await saveResumeResult(file, [result], text)
-          setSavedNote(saved ? "Saved to your profile." : null)
+          savedNoteValue = saved ? "Saved to your profile." : null
         } catch {
-          setSavedNote("Analyzed, but couldn't save to your profile — try again later.")
+          savedNoteValue = "Analyzed, but couldn't save to your profile — try again later."
         }
+        setSavedNote(savedNoteValue)
+        lastResult = { mode, targetRole, allResults: null, singleResult: result, savedNote: savedNoteValue }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong analyzing this resume.")

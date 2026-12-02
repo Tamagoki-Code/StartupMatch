@@ -151,6 +151,7 @@ async function fetchMyContractRows(me: { id: string; role: string }): Promise<Ra
 
 export interface ContractSummary {
   id: string
+  projectId: string
   title: string
   status: "Active" | "Completed"
 }
@@ -176,6 +177,7 @@ export async function fetchMyContractSummaries(): Promise<ContractSummary[]> {
 
   return contractRows.map((c) => ({
     id: c.id,
+    projectId: c.project_id,
     title: titleById.get(c.project_id) || "Untitled Project",
     status: c.paid_to_date >= c.total_budget ? "Completed" : "Active",
   }))

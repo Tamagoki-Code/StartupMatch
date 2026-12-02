@@ -508,6 +508,47 @@ export function HelpButton() {
   )
 }
 
+// Floating, always-reachable entry point (lower-left) in addition to the
+// topbar icon above — same HelpModal, just a second way in.
+export function FloatingHelpButton() {
+  const [open, setOpen] = useState(false)
+  const role = getCachedAuthProfile()?.role
+  if (!role || role === "admin") return null
+  return (
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        aria-label="Help and support"
+        title="Help & Support"
+        style={{
+          position: "fixed",
+          left: 20,
+          bottom: 20,
+          zIndex: 40,
+          width: 48,
+          height: 48,
+          borderRadius: "50%",
+          background: "#2563EB",
+          border: "none",
+          boxShadow: "0 4px 12px rgba(37,99,235,0.35)",
+          cursor: "pointer",
+          color: "#fff",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <svg width={20} height={20} viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <circle cx="10" cy="10" r="8" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M7.6 7.6a2.5 2.5 0 014.8 1c0 1.7-2.4 2-2.4 3.4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <circle cx="10" cy="14.6" r="0.9" fill="currentColor" />
+        </svg>
+      </button>
+      {open && <HelpModal onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
 const FILTERS: { id: "active" | TicketStatus | "all"; label: string }[] = [
   { id: "active", label: "Needs Attention" },
   { id: "resolved", label: "Resolved" },
