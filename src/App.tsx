@@ -604,8 +604,16 @@ const STATUS_TONE_OF: Record<string, StatusTone> = {
   Draft: "neutral",
 };
 
+// Plain-language text shown instead of raw lifecycle status strings,
+// so non-technical users never see internal jargon like "Disputed".
+const STATUS_LABEL_OF: Record<string, string> = {
+  Disputed: "Needs Your Review",
+  "Under Review": "Being Reviewed",
+};
+
 function StatusPill({ status }: { status: string }) {
   const c = STATUS_TONE[STATUS_TONE_OF[status] ?? "neutral"];
+  const label = STATUS_LABEL_OF[status] ?? status;
 
   return (
     <span
@@ -646,8 +654,86 @@ function StatusPill({ status }: { status: string }) {
           flexShrink: 0,
         }}
       />
-      {status}
+      {label}
     </span>
+  );
+}
+
+// Shared confirmation dialog replacing window.confirm/window.prompt for
+// destructive or notable actions (forfeit, archive, delete), so the
+// message reads clearly instead of as a browser popup.
+function ConfirmModal({
+  open,
+  title,
+  message,
+  confirmLabel = "Confirm",
+  cancelLabel = "Cancel",
+  danger,
+  onConfirm,
+  onCancel,
+  textInput,
+}: {
+  open: boolean;
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  danger?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+  textInput?: { value: string; onChange: (v: string) => void; placeholder?: string };
+}) {
+  if (!open) return null;
+  const textMissing = !!textInput && textInput.value.trim().length === 0;
+  return (
+    <div
+      style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 16 }}
+      onClick={onCancel}
+    >
+      <div
+        style={{ background: "#fff", borderRadius: 12, padding: 24, width: 420, maxWidth: "90vw", boxShadow: "0 10px 40px rgba(0,0,0,0.2)" }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div style={{ fontSize: 16, fontWeight: 700, color: "#0F172A", marginBottom: 8 }}>{title}</div>
+        <div style={{ fontSize: 13.5, color: "#475569", lineHeight: 1.5, marginBottom: textInput ? 12 : 20 }}>{message}</div>
+        {textInput && (
+          <textarea
+            value={textInput.value}
+            onChange={(e) => textInput.onChange(e.target.value)}
+            placeholder={textInput.placeholder}
+            rows={3}
+            autoFocus
+            style={{ width: "100%", padding: 10, borderRadius: 8, border: "1px solid #E2E8F0", fontSize: 13, fontFamily: "Inter, sans-serif", marginBottom: 20, resize: "vertical", boxSizing: "border-box" }}
+          />
+        )}
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+          <button
+            onClick={onCancel}
+            style={{ padding: "8px 16px", borderRadius: 8, border: "1px solid #E2E8F0", background: "#fff", color: "#475569", fontWeight: 600, fontSize: 13, cursor: "pointer", fontFamily: "Inter, sans-serif" }}
+          >
+            {cancelLabel}
+          </button>
+          <button
+            onClick={onConfirm}
+            disabled={textMissing}
+            style={{
+              padding: "8px 16px",
+              borderRadius: 8,
+              border: "none",
+              background: danger ? "#DC2626" : "#2563EB",
+              color: "#fff",
+              fontWeight: 700,
+              fontSize: 13,
+              cursor: textMissing ? "default" : "pointer",
+              opacity: textMissing ? 0.5 : 1,
+              fontFamily: "Inter, sans-serif",
+            }}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -820,6 +906,7 @@ function AdminSidebar({
             <button
               key={id}
               onClick={() => onNav(id)}
+              title={collapsed ? label : undefined}
               style={{
                 width: "100%",
 
@@ -4347,6 +4434,7 @@ function StudentSidebar({
             <button
               key={id}
               onClick={() => onNav(id)}
+              title={collapsed ? label : undefined}
               style={{
                 width: "100%",
 
@@ -4451,6 +4539,7 @@ const PHASE_STATUS_COLOR: Record<string, string> = {
 function AdminSprintProgressView() {
   const { rows, loading, error, refresh } = useAllContractProgress();
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmModal, setConfirmModal] = useState<{ type: "archive" | "delete"; projectId: string; projectTitle: string } | null>(null);
 
   async function runAction(id: string, action: () => Promise<void>) {
     setBusyId(id);
@@ -4595,11 +4684,7 @@ function AdminSprintProgressView() {
                             </button>
                             <button
                               disabled={isBusy}
-                              onClick={() => {
-                                if (window.confirm(`Permanently delete "${r.projectTitle}"? This cannot be undone.`)) {
-                                  runAction(r.projectId, () => permanentlyDeleteProject(r.projectId));
-                                }
-                              }}
+                              onClick={() => setConfirmModal({ type: "delete", projectId: r.projectId, projectTitle: r.projectTitle })}
                               style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid #FECACA", background: "#fff", color: "#DC2626", fontSize: 11.5, fontWeight: 700, cursor: isBusy ? "default" : "pointer", fontFamily: "Inter, sans-serif" }}
                             >
                               Delete Permanently
@@ -4608,11 +4693,7 @@ function AdminSprintProgressView() {
                         ) : (
                           <button
                             disabled={isBusy}
-                            onClick={() => {
-                              if (window.confirm(`Delete "${r.projectTitle}"? It will be archived first and can be restored.`)) {
-                                runAction(r.projectId, () => archiveProject(r.projectId));
-                              }
-                            }}
+                            onClick={() => setConfirmModal({ type: "archive", projectId: r.projectId, projectTitle: r.projectTitle })}
                             style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid #E2E8F0", background: "#fff", color: "#64748B", fontSize: 11.5, fontWeight: 700, cursor: isBusy ? "default" : "pointer", fontFamily: "Inter, sans-serif" }}
                           >
                             Delete
@@ -4628,6 +4709,24 @@ function AdminSprintProgressView() {
           </div>
         )}
       </Card>
+      <ConfirmModal
+        open={!!confirmModal}
+        title={confirmModal?.type === "delete" ? "Permanently Delete Project" : "Delete Project"}
+        message={
+          confirmModal?.type === "delete"
+            ? `Permanently delete "${confirmModal?.projectTitle}"? This cannot be undone.`
+            : `Delete "${confirmModal?.projectTitle}"? It will be archived first and can be restored.`
+        }
+        confirmLabel={confirmModal?.type === "delete" ? "Delete Permanently" : "Delete"}
+        danger
+        onCancel={() => setConfirmModal(null)}
+        onConfirm={() => {
+          if (!confirmModal) return;
+          const { type, projectId } = confirmModal;
+          setConfirmModal(null);
+          runAction(projectId, () => (type === "delete" ? permanentlyDeleteProject(projectId) : archiveProject(projectId)));
+        }}
+      />
     </div>
   );
 }
@@ -5196,6 +5295,11 @@ function SprintDashboard({
               const doneCount = phase.tasks.filter((t) => t.done).length;
 
               const hasRepo = phase.dev.repoLink.trim().length > 0;
+
+              // A one-word note like "done" tells the client nothing about
+              // what's actually ready to check — require a short real
+              // description before a submission is allowed through.
+              const hasMeaningfulNotes = phase.dev.updates.trim().split(/\s+/).filter(Boolean).length >= 5;
 
               return (
                 <div
@@ -6458,6 +6562,21 @@ function SprintDashboard({
                                 before submitting.
                               </p>
                             )}
+                            {!hasMeaningfulNotes && (
+                              <p
+                                style={{
+                                  margin: 0,
+
+                                  fontSize: 12,
+
+                                  color: "#D97706",
+                                }}
+                              >
+                                Tip: the client only sees your notes above — write
+                                a sentence or two about what's actually ready for
+                                them to check, not just "done".
+                              </p>
+                            )}
                             <div
                               style={{
                                 display: "flex",
@@ -6467,7 +6586,7 @@ function SprintDashboard({
                             >
                               <button
                                 onClick={() => {
-                                  if (hasRepo)
+                                  if (hasRepo && hasMeaningfulNotes)
                                     submitPhase(
                                       phase.number,
 
@@ -6487,7 +6606,7 @@ function SprintDashboard({
 
                                   borderRadius: 8,
 
-                                  background: hasRepo ? "#2563EB" : "#94A3B8",
+                                  background: hasRepo && hasMeaningfulNotes ? "#2563EB" : "#94A3B8",
 
                                   color: "#fff",
 
@@ -6497,24 +6616,24 @@ function SprintDashboard({
 
                                   fontWeight: 700,
 
-                                  cursor: hasRepo ? "pointer" : "not-allowed",
+                                  cursor: hasRepo && hasMeaningfulNotes ? "pointer" : "not-allowed",
 
                                   fontFamily: "Inter, sans-serif",
 
                                   transition: "background 0.15s",
 
-                                  boxShadow: hasRepo
+                                  boxShadow: hasRepo && hasMeaningfulNotes
                                     ? "0 2px 8px rgba(37,99,235,0.3)"
                                     : "none",
                                 }}
                                 onMouseEnter={(e) => {
-                                  if (hasRepo)
+                                  if (hasRepo && hasMeaningfulNotes)
                                     (
                                       e.currentTarget as HTMLButtonElement
                                     ).style.background = "#1D4ED8";
                                 }}
                                 onMouseLeave={(e) => {
-                                  if (hasRepo)
+                                  if (hasRepo && hasMeaningfulNotes)
                                     (
                                       e.currentTarget as HTMLButtonElement
                                     ).style.background = "#2563EB";
@@ -6621,7 +6740,7 @@ function SprintDashboard({
                           >
                             <button
                               onClick={() => {
-                                if (hasRepo)
+                                if (hasRepo && hasMeaningfulNotes)
                                   resubmitPhase(
                                     phase.number,
 
@@ -6641,7 +6760,7 @@ function SprintDashboard({
 
                                 borderRadius: 8,
 
-                                background: hasRepo ? "#D97706" : "#94A3B8",
+                                background: hasRepo && hasMeaningfulNotes ? "#D97706" : "#94A3B8",
 
                                 color: "#fff",
 
@@ -6651,24 +6770,24 @@ function SprintDashboard({
 
                                 fontWeight: 700,
 
-                                cursor: hasRepo ? "pointer" : "not-allowed",
+                                cursor: hasRepo && hasMeaningfulNotes ? "pointer" : "not-allowed",
 
                                 fontFamily: "Inter, sans-serif",
 
                                 transition: "background 0.15s",
 
-                                boxShadow: hasRepo
+                                boxShadow: hasRepo && hasMeaningfulNotes
                                   ? "0 2px 8px rgba(217,119,6,0.3)"
                                   : "none",
                               }}
                               onMouseEnter={(e) => {
-                                if (hasRepo)
+                                if (hasRepo && hasMeaningfulNotes)
                                   (
                                     e.currentTarget as HTMLButtonElement
                                   ).style.background = "#B45309";
                               }}
                               onMouseLeave={(e) => {
-                                if (hasRepo)
+                                if (hasRepo && hasMeaningfulNotes)
                                   (
                                     e.currentTarget as HTMLButtonElement
                                   ).style.background = "#D97706";
@@ -9494,8 +9613,8 @@ function ProjectSpecForm({
             <div style={{ marginBottom: 36 }}>
               <SectionDivider
                 number={3}
-                title="Agile Milestone & Schedule Parameters"
-                description="Define the project phases and final delivery date."
+                title="Project Timeline & Milestones"
+                description="Break the project into milestones and set a final delivery date."
               />
               <div style={{ marginTop: 20 }}>
                 <FieldGroup>
@@ -9509,7 +9628,7 @@ function ProjectSpecForm({
                     }}
                   >
                     <div>
-                      <FormLabel required>Total Milestone Phases</FormLabel>
+                      <FormLabel required>Number of Milestones</FormLabel>
                       <div
                         style={{
                           display: "flex",
@@ -9624,7 +9743,7 @@ function ProjectSpecForm({
                           +
                         </button>
                       </div>
-                      <FormHint>Between 1 and 8 sprint phases.</FormHint>
+                      <FormHint>Between 1 and 8 milestones.</FormHint>
                     </div>
                     <div>
                       <FormLabel required>
@@ -9687,7 +9806,7 @@ function ProjectSpecForm({
 
                   {/* Dynamic milestone builder */}
                   <div>
-                    <FormLabel>Milestone Phase Details</FormLabel>
+                    <FormLabel>Milestone Details</FormLabel>
                     <div
                       style={{
                         display: "flex",
@@ -9762,7 +9881,7 @@ function ProjectSpecForm({
                                 color: "#475569",
                               }}
                             >
-                              Phase {m.phase}
+                              Milestone {m.phase}
                             </span>
                             {milestones.length > 1 && (
                               <button
@@ -9819,7 +9938,7 @@ function ProjectSpecForm({
                                     marginBottom: 5,
                                   }}
                                 >
-                                  Phase Title
+                                  Milestone Title
                                 </div>
                               )}
                               <input
@@ -9828,7 +9947,7 @@ function ProjectSpecForm({
                                 onChange={(e) =>
                                   updateMilestone(m.id, "title", e.target.value)
                                 }
-                                placeholder={`e.g., ${["UI/UX Wireframing", "Backend Development", "Frontend Integration & Testing", "Deployment & Handover"][idx] || "Phase title…"}`}
+                                placeholder={`e.g., ${["Homepage ready to review", "Can accept test orders", "Final changes and handover", "Live and ready to launch"][idx] || "What will be ready at this milestone…"}`}
                                 style={{
                                   width: "100%",
 
@@ -10008,13 +10127,13 @@ function ProjectSpecForm({
               <SectionDivider
                 number={4}
                 title="Budget & Agreement Terms"
-                description="Set your proposed honorarium and accept the platform terms."
+                description="Set your budget and accept the platform terms."
               />
               <div style={{ marginTop: 20 }}>
                 <FieldGroup>
                   <div>
                     <FormLabel required>
-                      Proposed Development Honorarium / Stipend
+                      Your Budget for This Project
                     </FormLabel>
                     <TextInput
                       value={budget}
@@ -10140,8 +10259,7 @@ function ProjectSpecForm({
                             lineHeight: 1.4,
                           }}
                         >
-                          I agree to Startup-Match's standardized milestone
-                          verification and dispute resolution protocols.
+                          I agree to Startup-Match's project terms.
                         </p>
                         <p
                           style={{
@@ -10154,10 +10272,9 @@ function ProjectSpecForm({
                             lineHeight: 1.4,
                           }}
                         >
-                          By publishing, you confirm this project listing is a
-                          legitimate engagement request and you authorize
-                          platform admins to mediate any disputes arising from
-                          milestone delivery.{" "}
+                          This is a real project listing, and a PSITS admin can
+                          step in to help if you and the student disagree about
+                          a milestone.{" "}
                           <a
                             href="#"
                             onClick={(e) => {
@@ -10363,26 +10480,30 @@ function ProjectSpecForm({
             style={{ background: "#fff", borderRadius: 16, width: "100%", maxWidth: 560, maxHeight: "80vh", overflow: "auto", boxShadow: "0px 8px 24px rgba(0,0,0,0.16)", padding: 24 }}
           >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-              <div id="specform-terms-title" style={{ fontSize: 16, fontWeight: 700, color: "#0F172A" }}>Milestone Verification & Dispute Resolution Terms</div>
+              <div id="specform-terms-title" style={{ fontSize: 16, fontWeight: 700, color: "#0F172A" }}>Project Terms, in Plain Language</div>
               <button onClick={() => setTermsOpen(false)} aria-label="Close" style={{ background: "none", border: "none", cursor: "pointer", color: "#94A3B8", fontSize: 18 }}>×</button>
             </div>
             <div style={{ fontSize: 13, color: "#475569", lineHeight: 1.6 }}>
-              <p>By publishing this project requirement, you confirm it is a legitimate engagement request and agree to the following for every milestone awarded against it:</p>
-              <p><strong>1. Your review window</strong></p>
-              <p>Once a Student submits a milestone, you have <strong>5 business days</strong> to Approve or Dispute it. A milestone you leave un-reviewed past that window may be escalated by the Student for PSITS Moderator review — the Student is not penalized for a delay on your side, and the Moderator may approve the milestone on the Student's behalf if you remain unresponsive.</p>
-              <p><strong>2. The Student's grace period</strong></p>
-              <p>A Student's deadline is not treated as missed until <strong>3 calendar days after</strong> the stated date. Only a submission still outstanding past that grace period is automatically flagged as overdue/disputed — the platform does not penalize a Student for being a day or two late with no advance notice.</p>
-              <p><strong>3. Deadline extensions for academic conflicts</strong></p>
-              <p>Students may request an extension for officially declared school activities (examinations, required events). You're expected to accommodate a reasonable, good-faith request; declining one without reason is itself disputable before a Moderator.</p>
-              <p><strong>4. Scope stays fixed at award</strong></p>
-              <p>The milestone titles, deadlines, and budget you set when publishing (and that the awarded bid accepted) are the agreed scope. Asking for materially more than that scope requires either adjusting the deadline, the payout, or both — agreed with the Student, not assumed.</p>
-              <p><strong>5. Revisions</strong></p>
-              <p>Up to <strong>2 revision rounds per milestone</strong> are included within the original deadline. A third round or later is a new, separately scoped request.</p>
-              <p><strong>6. Payment is non-revocable once approved</strong></p>
-              <p>Once you mark a milestone "Approved," that phase's payout is considered earned by the Student. A later dispute on a different milestone cannot claw back payment already approved on this one.</p>
-              <p><strong>7. Disputes</strong></p>
-              <p>Either you or the Student may raise a dispute on a specific milestone. PSITS Moderators mediate using the platform's audit log (submission timestamps, comments, status history) as the record of what happened, and aim to respond within 5 business days.</p>
-              <p>For full terms contact your PSITS chapter administrator.</p>
+              <ul style={{ margin: "0 0 16px", paddingLeft: 20, display: "flex", flexDirection: "column", gap: 10 }}>
+                <li>You have <strong>5 business days</strong> to review each milestone the student submits. If you don't, a PSITS admin can step in so the student isn't stuck waiting.</li>
+                <li>The student gets a <strong>3-day grace period</strong> past a deadline before it's considered late, and can ask for extra time during exams or school events.</li>
+                <li>Each milestone includes <strong>2 free rounds of changes</strong>. Anything beyond that is a new, separately priced request.</li>
+                <li>Once you approve a milestone, that payment is <strong>final</strong> — it can't be clawed back by a dispute on a later milestone.</li>
+                <li>If you and the student disagree, either of you can ask a <strong>PSITS admin to step in</strong> and make the call, usually within 5 business days.</li>
+              </ul>
+              <details>
+                <summary style={{ cursor: "pointer", fontWeight: 600, color: "#2563EB", marginBottom: 10 }}>Read the full terms</summary>
+                <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
+                  <p><strong>1. Your review window</strong><br />Once a Student submits a milestone, you have 5 business days to Approve or Dispute it. A milestone you leave un-reviewed past that window may be escalated by the Student for PSITS Moderator review — the Student is not penalized for a delay on your side, and the Moderator may approve the milestone on the Student's behalf if you remain unresponsive.</p>
+                  <p><strong>2. The Student's grace period</strong><br />A Student's deadline is not treated as missed until 3 calendar days after the stated date. Only a submission still outstanding past that grace period is automatically flagged as overdue — the platform does not penalize a Student for being a day or two late with no advance notice.</p>
+                  <p><strong>3. Deadline extensions for academic conflicts</strong><br />Students may request an extension for officially declared school activities (examinations, required events). You're expected to accommodate a reasonable, good-faith request; declining one without reason can itself be raised to a Moderator.</p>
+                  <p><strong>4. Scope stays fixed at award</strong><br />The milestone titles, deadlines, and budget you set when publishing (and that the awarded bid accepted) are the agreed scope. Asking for materially more than that scope requires either adjusting the deadline, the payout, or both — agreed with the Student, not assumed.</p>
+                  <p><strong>5. Revisions</strong><br />Up to 2 revision rounds per milestone are included within the original deadline. A third round or later is a new, separately scoped request.</p>
+                  <p><strong>6. Payment is non-revocable once approved</strong><br />Once you mark a milestone "Approved," that phase's payout is considered earned by the Student. A later dispute on a different milestone cannot claw back payment already approved on this one.</p>
+                  <p><strong>7. Disagreements</strong><br />Either you or the Student may raise a disagreement on a specific milestone. PSITS Moderators mediate using the platform's activity history (submission timestamps, comments, status history) as the record of what happened, and aim to respond within 5 business days.</p>
+                  <p>For full terms contact your PSITS chapter administrator.</p>
+                </div>
+              </details>
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
               <button onClick={() => setTermsOpen(false)} style={{ padding: "8px 16px", borderRadius: 8, border: "none", background: "#2563EB", color: "#fff", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>Close</button>
@@ -10454,7 +10575,7 @@ const phaseCfg = {
 
     badgeBorder: "#FDE68A",
 
-    label: "Delayed / Disputed",
+    label: "Flagged for Changes",
 
     dot: "#DC2626",
   },
@@ -10701,6 +10822,7 @@ function ClientSidebar({
             <button
               key={id}
               onClick={() => onNav(id)}
+              title={collapsed ? label : undefined}
               style={{
                 width: "100%",
 
@@ -10953,6 +11075,8 @@ function ClientOverview({ isMobile, onNavigate }: { isMobile: boolean; onNavigat
   const pct = Math.round((verified / total) * 100);
   // Edge: remaining could go negative if overpaid — clamp to 0
   const remaining = Math.max(0, (project?.totalBudget ?? 0) - (project?.paidToDate ?? 0));
+  const needsReview = phases.filter((p) => p.status === "in_review").length;
+  const hasRealContractForBanner = !getCachedAuthProfile() || isUsingRealContract();
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <div>
@@ -10963,6 +11087,29 @@ function ClientOverview({ isMobile, onNavigate }: { isMobile: boolean; onNavigat
             : [client.business, client.barangay, client.permit].filter(Boolean).join(" · ")}
         </p>
       </div>
+      {hasRealContractForBanner && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "12px 16px",
+            borderRadius: 10,
+            background: needsReview > 0 ? "#FFFBEB" : "#F0FDF4",
+            border: `1px solid ${needsReview > 0 ? "#FDE68A" : "#BBF7D0"}`,
+            color: needsReview > 0 ? "#92400E" : "#166534",
+            fontSize: 13.5,
+            fontWeight: 600,
+          }}
+        >
+          <span>{needsReview > 0 ? "📝" : "✅"}</span>
+          <span>
+            {needsReview > 0
+              ? `You have ${needsReview} milestone${needsReview > 1 ? "s" : ""} waiting for your review.`
+              : "Nothing needs your attention right now."}
+          </span>
+        </div>
+      )}
       <BidsReceivedPanel />
       {/* Contract/budget/activity cards show real data only — hidden for a
           real enterprise user with no real contract, instead of the demo
@@ -10974,7 +11121,7 @@ function ClientOverview({ isMobile, onNavigate }: { isMobile: boolean; onNavigat
               <div style={{ fontSize: 11, fontWeight: 700, color: "#94A3B8", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 8 }}>Active Contract</div>
               <div style={{ fontSize: 16, fontWeight: 700, color: "#0F172A" }}>{project.project}</div>
               <div style={{ fontSize: 12, color: "#64748B", marginTop: 4 }}>{project.client} · Due {project.deadline} ({daysLeftText(project.daysLeft)})</div>
-              <span style={{ display: "inline-flex", marginTop: 10, padding: "3px 10px", borderRadius: 99, background: "#EFF6FF", border: "1px solid #BFDBFE", color: "#2563EB", fontSize: 11, fontWeight: 700 }}>{project.contractType}</span>
+              <span style={{ display: "inline-flex", marginTop: 10, fontSize: 11, color: "#94A3B8" }}>Pay as milestones are completed</span>
             </Card>
             <Card style={{ padding: 20 }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: "#94A3B8", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 8 }}>Budget</div>
@@ -11028,6 +11175,8 @@ function ProjectContractsView({ onPostProject, onSelectContract, isMobile }: { o
   // project (with no bids yet) invisible here.
   const [posted, setPosted] = useState<PostedProject[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [archiveModal, setArchiveModal] = useState<{ id: string; title: string } | null>(null);
+  const [forfeitModal, setForfeitModal] = useState<{ id: string; contractId: string; title: string; reason: string } | null>(null);
   const refreshPosted = useCallback(() => {
     if (!isReal) return;
     fetchMyPostedProjects().then(setPosted).catch(() => {});
@@ -11108,11 +11257,7 @@ function ProjectContractsView({ onPostProject, onSelectContract, isMobile }: { o
                       {isReal && c.status === "Closed" && (
                         <button
                           disabled={isBusy}
-                          onClick={() => {
-                            if (window.confirm(`Archive "${c.title}"? It will be hidden from this list and can be restored by an admin.`)) {
-                              runAction(c.id, () => archiveProject(c.id));
-                            }
-                          }}
+                          onClick={() => setArchiveModal({ id: c.id, title: c.title })}
                           style={{ padding: "5px 10px", borderRadius: 6, border: "1px solid #E2E8F0", background: "#fff", color: "#64748B", fontSize: 12, fontWeight: 700, cursor: isBusy ? "default" : "pointer", fontFamily: "Inter, sans-serif" }}
                         >
                           Archive
@@ -11121,13 +11266,8 @@ function ProjectContractsView({ onPostProject, onSelectContract, isMobile }: { o
                       {isReal && c.status === "Active" && c.contractId && c.forfeitStatus === "none" && (
                         <button
                           disabled={isBusy}
-                          onClick={() => {
-                            const reason = window.prompt(`Why are you forfeiting "${c.title}"? This is sent to a PSITS admin for confirmation.`);
-                            if (reason && reason.trim()) {
-                              runAction(c.id, () => contractsApi.requestForfeit(c.contractId!, reason.trim()));
-                            }
-                          }}
-                          style={{ padding: "5px 10px", borderRadius: 6, border: "1px solid #FECACA", background: "#FEF2F2", color: "#DC2626", fontSize: 12, fontWeight: 700, cursor: isBusy ? "default" : "pointer", fontFamily: "Inter, sans-serif" }}
+                          onClick={() => setForfeitModal({ id: c.id, contractId: c.contractId!, title: c.title, reason: "" })}
+                          style={{ padding: "5px 10px", borderRadius: 6, border: "1px solid #E2E8F0", background: "#fff", color: "#DC2626", fontSize: 12, fontWeight: 600, cursor: isBusy ? "default" : "pointer", fontFamily: "Inter, sans-serif" }}
                         >
                           Forfeit
                         </button>
@@ -11150,6 +11290,39 @@ function ProjectContractsView({ onPostProject, onSelectContract, isMobile }: { o
           </div>
         )}
       </Card>
+      <ConfirmModal
+        open={!!archiveModal}
+        title="Archive Project"
+        message={`Archive "${archiveModal?.title}"? It will be hidden from this list and can be restored by an admin.`}
+        confirmLabel="Archive"
+        danger
+        onCancel={() => setArchiveModal(null)}
+        onConfirm={() => {
+          if (!archiveModal) return;
+          const { id } = archiveModal;
+          setArchiveModal(null);
+          runAction(id, () => archiveProject(id));
+        }}
+      />
+      <ConfirmModal
+        open={!!forfeitModal}
+        title="Forfeit Project"
+        message={`Why are you forfeiting "${forfeitModal?.title}"? This is sent to a PSITS admin for confirmation.`}
+        confirmLabel="Send Forfeit Request"
+        danger
+        textInput={{
+          value: forfeitModal?.reason ?? "",
+          onChange: (v) => setForfeitModal((m) => (m ? { ...m, reason: v } : m)),
+          placeholder: "Reason for forfeiting this project...",
+        }}
+        onCancel={() => setForfeitModal(null)}
+        onConfirm={() => {
+          if (!forfeitModal || !forfeitModal.reason.trim()) return;
+          const { id, contractId, reason } = forfeitModal;
+          setForfeitModal(null);
+          runAction(id, () => contractsApi.requestForfeit(contractId, reason.trim()));
+        }}
+      />
     </div>
   );
 }
@@ -11368,10 +11541,10 @@ function ContractActivityLog({ isMobile, onBack }: { isMobile: boolean; onBack: 
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div>
           <h1 style={{ margin: "0 0 6px", fontSize: isMobile ? 20 : 24, fontWeight: 800, color: "#0F172A", letterSpacing: "-0.03em" }}>
-            Contract Activity Log
+            Activity History
           </h1>
           <p style={{ margin: 0, fontSize: 13.5, color: "#64748B" }}>
-            Every submission, comment, dispute, and verification on {project.project}, in order.
+            Every submission, comment, change request, and approval on {project.project}, in order.
           </p>
         </div>
         <button
@@ -12583,7 +12756,7 @@ function MilestoneTrackingPage({
                   fontWeight: 700,
                 }}
               >
-                ⚠ Active Dispute
+                ⚠ Needs Your Attention
               </span>
             )}
             {onMilestoneTab && (
@@ -12981,7 +13154,7 @@ function MilestoneTrackingPage({
                       gap: 6,
                     }}
                   >
-                    <IconLogs size={14} /> Audit Log
+                    <IconLogs size={14} /> Activity History
                   </button>
                   <button
                     onClick={() => setClientNav("contracts")}
@@ -13015,6 +13188,48 @@ function MilestoneTrackingPage({
                   </button>
                 </div>
             </div>
+
+            {/* ── Plain-language answer banner ────────────────────── */}
+            {(() => {
+              const remainingBudget = Math.max(0, (project.totalBudget ?? 0) - (project.paidToDate ?? 0));
+              const awaitingReview = clientPhases.filter((p) => p.status === "review").length;
+              const isDone = verified === total;
+              const whatToDo = hasDispute
+                ? "Review the student's response to your change request."
+                : awaitingReview > 0
+                  ? `${awaitingReview} milestone${awaitingReview > 1 ? "s" : ""} ${awaitingReview > 1 ? "are" : "is"} waiting for your review.`
+                  : "Nothing — you're all caught up.";
+              return (
+                <div
+                  style={{
+                    background: "#F8FAFC",
+                    border: "1px solid #E2E8F0",
+                    borderRadius: 12,
+                    padding: "14px 18px",
+                    display: "grid",
+                    gridTemplateColumns: isMobile ? "1fr" : "repeat(3, 1fr)",
+                    gap: isMobile ? 10 : 20,
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: "#94A3B8", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 3 }}>Is it done?</div>
+                    <div style={{ fontSize: 13.5, fontWeight: 600, color: "#0F172A" }}>
+                      {isDone ? "Yes — every milestone is delivered." : `Not yet — milestone ${Math.min(verified + 1, total)} of ${total} is in progress.`}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: "#94A3B8", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 3 }}>What do I owe?</div>
+                    <div style={{ fontSize: 13.5, fontWeight: 600, color: "#0F172A" }}>
+                      {remainingBudget > 0 ? `${formatPeso(remainingBudget)} left to pay.` : "Nothing — fully paid."}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: "#94A3B8", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 3 }}>What do I need to do?</div>
+                    <div style={{ fontSize: 13.5, fontWeight: 600, color: hasDispute || awaitingReview > 0 ? "#D97706" : "#0F172A" }}>{whatToDo}</div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* ── Summary bar ─────────────────────────────────────── */}
             <div
@@ -13066,10 +13281,10 @@ function MilestoneTrackingPage({
                 },
 
                 {
-                  label: "System Health",
+                  label: "Status",
 
                   value: hasDispute
-                    ? "Dispute Active"
+                    ? "Needs Your Review"
                     : verified === total
                       ? "Delivered"
                       : "On Schedule",
@@ -13293,7 +13508,7 @@ function MilestoneTrackingPage({
                             whiteSpace: "nowrap",
                           }}
                         >
-                          S{p.num}
+                          M{p.num}
                         </span>
                       )}
                     </div>
@@ -13303,6 +13518,33 @@ function MilestoneTrackingPage({
             </div>
 
             {/* ── Phase cards ──────────────────────────────────── */}
+            {/* The dots above are a quick overview; this list is the actual
+                checklist — each milestone, its plain status, and what's left. */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: -4 }}>
+              {clientPhases.map((p) => (
+                <div
+                  key={`checklist-${p.num}`}
+                  style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "#64748B" }}
+                >
+                  <span>
+                    {p.status === "completed" ? "✅" : p.status === "disputed" ? "⚠️" : p.status === "review" ? "📝" : "⏳"}
+                  </span>
+                  <span style={{ fontWeight: 600, color: "#334155" }}>Milestone {p.num}: {p.title}</span>
+                  <span>—</span>
+                  <span>
+                    {p.status === "completed"
+                      ? "Done and paid"
+                      : p.status === "disputed"
+                        ? "Changes requested"
+                        : p.status === "review"
+                          ? "Waiting for your review"
+                          : p.status === "inprogress"
+                            ? "Developer is working on it"
+                            : "Not started yet"}
+                  </span>
+                </div>
+              ))}
+            </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               {clientPhases.map((phase) => {
                 const status = phase.status;
@@ -13952,7 +14194,7 @@ function MilestoneTrackingPage({
                                       fontFamily: "Inter, sans-serif",
                                     }}
                                   >
-                                    Submit Flag
+                                    Submit Request
                                   </button>
                                 </div>
                               </div>
@@ -14082,7 +14324,7 @@ function MilestoneTrackingPage({
                                       strokeWidth="1.3"
                                     />
                                   </svg>
-                                  Flag for Dispute / Request Revision
+                                  Request Changes
                                 </button>
                                 <button
                                   onClick={() => {
@@ -14193,7 +14435,7 @@ function MilestoneTrackingPage({
                                     marginBottom: 4,
                                   }}
                                 >
-                                  Milestone Overdue & Disputed
+                                  Milestone Overdue — Changes Requested
                                 </div>
                                 <p
                                   style={{

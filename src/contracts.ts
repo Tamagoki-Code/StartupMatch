@@ -392,7 +392,7 @@ export async function submitPhase(number: number, repoLink: string, notes: strin
     .eq("id", phaseId)
   if (error) throw error
 
-  await notify(m.enterpriseId, "info", `Sprint ${number} submitted for verification. Awaiting client review.`)
+  await notify(m.enterpriseId, "info", `Milestone ${number} submitted for verification. Awaiting your review.`)
 }
 
 export async function resubmitPhase(number: number, repoLink: string, notes: string) {
@@ -410,7 +410,7 @@ export async function resubmitPhase(number: number, repoLink: string, notes: str
     .eq("id", phaseId)
   if (error) throw error
 
-  await notify(m.enterpriseId, "info", `Sprint ${number} resubmitted after revision. Ready for client re-review.`)
+  await notify(m.enterpriseId, "info", `Milestone ${number} resubmitted after revision. Ready for your review.`)
 }
 
 export async function reviseSubmission(number: number) {
