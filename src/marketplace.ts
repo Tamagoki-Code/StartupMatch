@@ -227,6 +227,7 @@ interface RawBidRow {
   amount: number
   status: DevBid["status"]
   placed_at: string
+  edit_count: number
   marketplace_projects: { id: string; title: string; enterprise_profiles: { business: string } | null } | null
 }
 
@@ -234,7 +235,7 @@ async function fetchMyBidsFromDb(studentId: string): Promise<DevBid[]> {
   const { data, error } = await supabase
     .from("bids")
     .select(
-      "id, amount, status, placed_at, marketplace_projects(id, title, enterprise_profiles(business))",
+      "id, amount, status, placed_at, edit_count, marketplace_projects(id, title, enterprise_profiles(business))",
     )
     .eq("student_id", studentId)
     .order("placed_at", { ascending: false })
@@ -249,7 +250,27 @@ async function fetchMyBidsFromDb(studentId: string): Promise<DevBid[]> {
     amount: formatPeso(row.amount),
     status: row.status,
     placedAt: formatDate(row.placed_at),
+    editCount: row.edit_count ?? 0,
   }))
+}
+
+export const MAX_BID_EDITS = 3
+
+// Only while the bid is still Pending. edit_count itself is incremented by a
+// DB trigger (see migration), which also enforces the MAX_BID_EDITS cap —
+// so a bypassed client can't exceed it either.
+export async function updateBidAmount(bidId: string, amount: number): Promise<void> {
+  const { data, error } = await supabase
+    .from("bids")
+    .update({ amount })
+    .eq("id", bidId)
+    .eq("status", "Pending")
+    .select("id")
+
+  if (error) throw error
+  if (!data || data.length === 0) {
+    throw new Error("This bid can no longer be edited (already awarded or declined).")
+  }
 }
 
 export function useMyBids(enabled: boolean) {

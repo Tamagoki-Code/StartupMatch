@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef, useMemo, lazy, Suspense } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, lazy, Suspense } from "react";
 
 import {
   AreaChart,
@@ -30,7 +30,7 @@ import {
   clearRealDevProfile,
 } from "./devProfile";
 
-import type { DevProject, DevLink } from "./devProfile";
+import type { DevProject, DevLink, DevBid } from "./devProfile";
 
 import {
   useProjectStore,
@@ -90,6 +90,8 @@ import {
   useMarketplaceProjects,
   useMyBids,
   placeBidOnProject,
+  updateBidAmount,
+  MAX_BID_EDITS,
   createMarketplaceProject,
   fetchMyDraftProjects,
   publishDraftProject,
@@ -98,7 +100,17 @@ import {
 } from "./marketplace";
 import type { DraftProject, PostedProject } from "./marketplace";
 
-import { useAllProfiles, setVerificationStatus, promoteToAdmin, useAllContractProgress } from "./admin";
+import {
+  useAllProfiles,
+  setVerificationStatus,
+  promoteToAdmin,
+  useAllContractProgress,
+  removeAccount,
+  archiveProject,
+  restoreProject,
+  permanentlyDeleteProject,
+  resolveForfeitRequest,
+} from "./admin";
 import type { AdminProfileRow, AdminContractProgressRow } from "./admin";
 import { usePlatformAnalytics } from "./analytics";
 import { useAuditLog } from "./auditLog";
@@ -1630,6 +1642,33 @@ function RealAccountsPanel({
                             Promote to Admin
                           </button>
                         )}
+                        {p.role !== "admin" && (
+                          <button
+                            disabled={isBusy}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Permanently remove "${p.name}" (${p.email})'s account? This deletes their profile and everything tied to it (projects, bids, contracts). This cannot be undone.`,
+                                )
+                              ) {
+                                runAction(p.id, () => removeAccount(p.id));
+                              }
+                            }}
+                            style={{
+                              padding: "5px 10px",
+                              borderRadius: 6,
+                              border: "1px solid #FECACA",
+                              background: "#fff",
+                              color: "#DC2626",
+                              fontSize: 12,
+                              fontWeight: 700,
+                              cursor: isBusy ? "default" : "pointer",
+                              fontFamily: "Inter, sans-serif",
+                            }}
+                          >
+                            Remove Account
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -2124,12 +2163,16 @@ function BidModal({
   projectTitle,
   onClose,
   onSubmit,
+  initialAmount,
+  editMode = false,
 }: {
   projectTitle: string;
   onClose: () => void;
   onSubmit: (amount: number) => Promise<void>;
+  initialAmount?: number;
+  editMode?: boolean;
 }) {
-  const [amountText, setAmountText] = useState("");
+  const [amountText, setAmountText] = useState(initialAmount != null ? String(initialAmount) : "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -2154,7 +2197,7 @@ function BidModal({
       await onSubmit(amount);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to place bid");
+      setError(err instanceof Error ? err.message : editMode ? "Failed to update bid" : "Failed to place bid");
       setSubmitting(false);
     }
   };
@@ -2201,7 +2244,7 @@ function BidModal({
           }}
         >
           <div id="bid-modal-title" style={{ fontSize: 16, fontWeight: 700, color: "#0F172A" }}>
-            Place a Bid
+            {editMode ? "Edit Your Bid" : "Place a Bid"}
           </div>
           <button
             onClick={onClose}
@@ -2262,7 +2305,7 @@ function BidModal({
             disabled={submitting}
             style={{ background: "#2563EB", color: "#fff", border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 600, cursor: submitting ? "default" : "pointer", fontFamily: "Inter, sans-serif", opacity: submitting ? 0.7 : 1 }}
           >
-            {submitting ? "Placing…" : "Place Bid"}
+            {submitting ? (editMode ? "Saving…" : "Placing…") : editMode ? "Save Changes" : "Place Bid"}
           </button>
         </div>
       </div>
@@ -3622,8 +3665,9 @@ function BidsView({ isMobile = false }: { isMobile?: boolean }) {
   const mockBids = useDevBids();
   const authProfile = getCachedAuthProfile();
   const isRealAccount = !!authProfile;
-  const { bids: realBids } = useMyBids(isRealAccount);
+  const { bids: realBids, refresh: refreshBids } = useMyBids(isRealAccount);
   const bids = isRealAccount ? realBids : mockBids;
+  const [editTarget, setEditTarget] = useState<DevBid | null>(null);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
@@ -3678,6 +3722,14 @@ function BidsView({ isMobile = false }: { isMobile?: boolean }) {
                 </span>
                 <span style={{ color: "#64748B" }}>Placed {bid.placedAt}</span>
               </div>
+              {isRealAccount && bid.status === "Pending" && bid.editCount < MAX_BID_EDITS && (
+                <button
+                  onClick={() => setEditTarget(bid)}
+                  style={{ alignSelf: "flex-start", background: "none", border: "none", color: "#2563EB", fontSize: 12.5, fontWeight: 600, cursor: "pointer", padding: 0, fontFamily: "Inter, sans-serif" }}
+                >
+                  Edit bid ({MAX_BID_EDITS - bid.editCount} left)
+                </button>
+              )}
             </div>
           ))}
         </Card>
@@ -3695,7 +3747,7 @@ function BidsView({ isMobile = false }: { isMobile?: boolean }) {
             >
               <thead>
                 <tr style={{ background: "#F8FAFC" }}>
-                  {["Project", "Client", "Bid Amount", "Placed", "Status"].map(
+                  {["Project", "Client", "Bid Amount", "Placed", "Status", "Actions"].map(
                     (h) => (
                       <th
                         key={h}
@@ -3783,12 +3835,36 @@ function BidsView({ isMobile = false }: { isMobile?: boolean }) {
                     <td style={{ padding: "14px 20px" }}>
                       <StatusPill status={bid.status} />
                     </td>
+                    <td style={{ padding: "14px 20px", whiteSpace: "nowrap" }}>
+                      {isRealAccount && bid.status === "Pending" && bid.editCount < MAX_BID_EDITS ? (
+                        <button
+                          onClick={() => setEditTarget(bid)}
+                          style={{ background: "none", border: "1px solid #E2E8F0", borderRadius: 6, padding: "5px 10px", color: "#2563EB", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "Inter, sans-serif" }}
+                        >
+                          Edit ({MAX_BID_EDITS - bid.editCount} left)
+                        </button>
+                      ) : (
+                        <span style={{ color: "#CBD5E1", fontSize: 12.5 }}>—</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         </Card>
+      )}
+      {editTarget && (
+        <BidModal
+          projectTitle={editTarget.project}
+          editMode
+          initialAmount={Number(editTarget.amount.replace(/[^0-9.]/g, "")) || undefined}
+          onClose={() => setEditTarget(null)}
+          onSubmit={async (amount) => {
+            await updateBidAmount(editTarget.id, amount);
+            refreshBids();
+          }}
+        />
       )}
     </div>
   );
@@ -4373,7 +4449,20 @@ const PHASE_STATUS_COLOR: Record<string, string> = {
 };
 
 function AdminSprintProgressView() {
-  const { rows, loading, error } = useAllContractProgress();
+  const { rows, loading, error, refresh } = useAllContractProgress();
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  async function runAction(id: string, action: () => Promise<void>) {
+    setBusyId(id);
+    try {
+      await action();
+      refresh();
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Action failed");
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
@@ -4397,7 +4486,7 @@ function AdminSprintProgressView() {
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
                 <tr style={{ background: "#F8FAFC" }}>
-                  {["Project", "Student", "Business", "Progress", "Current Phase"].map((h) => (
+                  {["Project", "Student", "Business", "Progress", "Current Phase", "Forfeit", "Actions"].map((h) => (
                     <th
                       key={h}
                       style={{
@@ -4418,10 +4507,17 @@ function AdminSprintProgressView() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r: AdminContractProgressRow) => (
+                {rows.map((r: AdminContractProgressRow) => {
+                  const isBusy = busyId === r.contractId || busyId === r.projectId;
+                  return (
                   <tr key={r.contractId} style={{ borderBottom: "1px solid #F1F5F9" }}>
                     <td style={{ padding: "13px 16px", fontWeight: 600, color: "#0F172A", whiteSpace: "nowrap" }}>
                       {r.projectTitle}
+                      {r.projectDeletedAt && (
+                        <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 700, color: "#DC2626" }}>
+                          Archived
+                        </span>
+                      )}
                     </td>
                     <td style={{ padding: "13px 16px", color: "#475569", whiteSpace: "nowrap" }}>{r.studentName}</td>
                     <td style={{ padding: "13px 16px", color: "#475569", whiteSpace: "nowrap" }}>{r.businessName}</td>
@@ -4454,8 +4550,79 @@ function AdminSprintProgressView() {
                         "—"
                       )}
                     </td>
+                    <td style={{ padding: "13px 16px", whiteSpace: "nowrap" }}>
+                      {r.forfeitStatus === "requested" ? (
+                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          <span
+                            title={r.forfeitReason ?? undefined}
+                            style={{ fontSize: 11.5, fontWeight: 700, color: "#D97706" }}
+                          >
+                            Requested
+                          </span>
+                          <button
+                            disabled={isBusy}
+                            onClick={() => runAction(r.contractId, () => resolveForfeitRequest(r.contractId, true))}
+                            style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid #BBF7D0", background: "#F0FDF4", color: "#16A34A", fontSize: 11.5, fontWeight: 700, cursor: isBusy ? "default" : "pointer", fontFamily: "Inter, sans-serif" }}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            disabled={isBusy}
+                            onClick={() => runAction(r.contractId, () => resolveForfeitRequest(r.contractId, false))}
+                            style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid #FECACA", background: "#FEF2F2", color: "#DC2626", fontSize: 11.5, fontWeight: 700, cursor: isBusy ? "default" : "pointer", fontFamily: "Inter, sans-serif" }}
+                          >
+                            Deny
+                          </button>
+                        </div>
+                      ) : r.forfeitStatus !== "none" ? (
+                        <span style={{ fontSize: 11.5, fontWeight: 700, color: r.forfeitStatus === "approved" ? "#DC2626" : "#64748B" }}>
+                          {r.forfeitStatus === "approved" ? "Forfeited" : "Forfeit Denied"}
+                        </span>
+                      ) : (
+                        <span style={{ color: "#CBD5E1", fontSize: 12.5 }}>—</span>
+                      )}
+                    </td>
+                    <td style={{ padding: "13px 16px", whiteSpace: "nowrap" }}>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        {r.projectDeletedAt ? (
+                          <>
+                            <button
+                              disabled={isBusy}
+                              onClick={() => runAction(r.projectId, () => restoreProject(r.projectId))}
+                              style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid #BFDBFE", background: "#EFF6FF", color: "#2563EB", fontSize: 11.5, fontWeight: 700, cursor: isBusy ? "default" : "pointer", fontFamily: "Inter, sans-serif" }}
+                            >
+                              Restore
+                            </button>
+                            <button
+                              disabled={isBusy}
+                              onClick={() => {
+                                if (window.confirm(`Permanently delete "${r.projectTitle}"? This cannot be undone.`)) {
+                                  runAction(r.projectId, () => permanentlyDeleteProject(r.projectId));
+                                }
+                              }}
+                              style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid #FECACA", background: "#fff", color: "#DC2626", fontSize: 11.5, fontWeight: 700, cursor: isBusy ? "default" : "pointer", fontFamily: "Inter, sans-serif" }}
+                            >
+                              Delete Permanently
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            disabled={isBusy}
+                            onClick={() => {
+                              if (window.confirm(`Delete "${r.projectTitle}"? It will be archived first and can be restored.`)) {
+                                runAction(r.projectId, () => archiveProject(r.projectId));
+                              }
+                            }}
+                            style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid #E2E8F0", background: "#fff", color: "#64748B", fontSize: 11.5, fontWeight: 700, cursor: isBusy ? "default" : "pointer", fontFamily: "Inter, sans-serif" }}
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -10860,15 +11027,32 @@ function ProjectContractsView({ onPostProject, onSelectContract, isMobile }: { o
   // have an awarded contract, which previously made a freshly published
   // project (with no bids yet) invisible here.
   const [posted, setPosted] = useState<PostedProject[]>([]);
-  useEffect(() => {
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const refreshPosted = useCallback(() => {
     if (!isReal) return;
     fetchMyPostedProjects().then(setPosted).catch(() => {});
   }, [isReal]);
+  useEffect(() => {
+    refreshPosted();
+  }, [refreshPosted]);
 
   // Project -> awarded contract id, so a row for an Awarded project can jump
   // straight to its Milestone Tracking instead of doing nothing on click.
   const contractSummaries = useContractSummaries();
   const contractIdByProject = new Map(contractSummaries.map((c) => [c.projectId, c.id]));
+  const forfeitStatusByProject = new Map(contractSummaries.map((c) => [c.projectId, c.forfeitStatus]));
+
+  async function runAction(id: string, action: () => Promise<void>) {
+    setBusyId(id);
+    try {
+      await action();
+      refreshPosted();
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Action failed");
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   const contracts = isReal
     ? posted.map((p) => ({
@@ -10880,11 +11064,12 @@ function ProjectContractsView({ onPostProject, onSelectContract, isMobile }: { o
         date: p.postedAt,
         bidCount: p.bidCount,
         contractId: contractIdByProject.get(p.id),
+        forfeitStatus: forfeitStatusByProject.get(p.id) ?? "none",
       }))
     : [
-        { id: "c1", title: safeProject.project, client: safeProject.client, status: "Active", budget: formatPeso(safeProject.totalBudget), date: safeProject.started, bidCount: 0, contractId: undefined as string | undefined },
-        { id: "c2", title: "Retail POS & Inventory System", client: "CityMall Tagum", status: "Completed", budget: "₱32,000", date: "Jul 2025", bidCount: 0, contractId: undefined as string | undefined },
-        { id: "c3", title: "Harvest Yield Analytics", client: "Mindanao Agri Holdings", status: "Pending Review", budget: "₱18,000", date: "Aug 2025", bidCount: 0, contractId: undefined as string | undefined },
+        { id: "c1", title: safeProject.project, client: safeProject.client, status: "Active", budget: formatPeso(safeProject.totalBudget), date: safeProject.started, bidCount: 0, contractId: undefined as string | undefined, forfeitStatus: "none" as const },
+        { id: "c2", title: "Retail POS & Inventory System", client: "CityMall Tagum", status: "Completed", budget: "₱32,000", date: "Jul 2025", bidCount: 0, contractId: undefined as string | undefined, forfeitStatus: "none" as const },
+        { id: "c3", title: "Harvest Yield Analytics", client: "Mindanao Agri Holdings", status: "Pending Review", budget: "₱18,000", date: "Aug 2025", bidCount: 0, contractId: undefined as string | undefined, forfeitStatus: "none" as const },
       ];
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
@@ -10902,9 +11087,11 @@ function ProjectContractsView({ onPostProject, onSelectContract, isMobile }: { o
         ) : (
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <thead><tr style={{ background: "#F8FAFC" }}>{["Project", "Client", "Date", "Status", "Budget", "Bids"].map((h) => (<th key={h} style={{ padding: "10px 16px", textAlign: "left", fontSize: 11, fontWeight: 600, color: "#94A3B8", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid #E2E8F0", whiteSpace: "nowrap" }}>{h}</th>))}</tr></thead>
+              <thead><tr style={{ background: "#F8FAFC" }}>{["Project", "Client", "Date", "Status", "Budget", "Bids", "Actions"].map((h) => (<th key={h} style={{ padding: "10px 16px", textAlign: "left", fontSize: 11, fontWeight: 600, color: "#94A3B8", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid #E2E8F0", whiteSpace: "nowrap" }}>{h}</th>))}</tr></thead>
               <tbody>
-                {contracts.map((c) => (
+                {contracts.map((c) => {
+                  const isBusy = busyId === c.id;
+                  return (
                   <tr
                     key={c.id}
                     onClick={c.contractId ? () => onSelectContract?.(c.contractId!) : undefined}
@@ -10917,8 +11104,47 @@ function ProjectContractsView({ onPostProject, onSelectContract, isMobile }: { o
                     <td style={{ padding: "14px 16px" }}><StatusPill status={c.status} /></td>
                     <td style={{ padding: "14px 16px", color: "#0F172A", fontWeight: 600, whiteSpace: "nowrap" }}>{c.budget}</td>
                     <td style={{ padding: "14px 16px", color: "#475569" }}>{c.bidCount}</td>
+                    <td style={{ padding: "14px 16px", whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}>
+                      {isReal && c.status === "Closed" && (
+                        <button
+                          disabled={isBusy}
+                          onClick={() => {
+                            if (window.confirm(`Archive "${c.title}"? It will be hidden from this list and can be restored by an admin.`)) {
+                              runAction(c.id, () => archiveProject(c.id));
+                            }
+                          }}
+                          style={{ padding: "5px 10px", borderRadius: 6, border: "1px solid #E2E8F0", background: "#fff", color: "#64748B", fontSize: 12, fontWeight: 700, cursor: isBusy ? "default" : "pointer", fontFamily: "Inter, sans-serif" }}
+                        >
+                          Archive
+                        </button>
+                      )}
+                      {isReal && c.status === "Active" && c.contractId && c.forfeitStatus === "none" && (
+                        <button
+                          disabled={isBusy}
+                          onClick={() => {
+                            const reason = window.prompt(`Why are you forfeiting "${c.title}"? This is sent to a PSITS admin for confirmation.`);
+                            if (reason && reason.trim()) {
+                              runAction(c.id, () => contractsApi.requestForfeit(c.contractId!, reason.trim()));
+                            }
+                          }}
+                          style={{ padding: "5px 10px", borderRadius: 6, border: "1px solid #FECACA", background: "#FEF2F2", color: "#DC2626", fontSize: 12, fontWeight: 700, cursor: isBusy ? "default" : "pointer", fontFamily: "Inter, sans-serif" }}
+                        >
+                          Forfeit
+                        </button>
+                      )}
+                      {c.forfeitStatus === "requested" && (
+                        <span style={{ fontSize: 12, fontWeight: 700, color: "#D97706" }}>Forfeit Pending</span>
+                      )}
+                      {c.forfeitStatus === "approved" && (
+                        <span style={{ fontSize: 12, fontWeight: 700, color: "#DC2626" }}>Forfeited</span>
+                      )}
+                      {c.forfeitStatus === "denied" && (
+                        <span style={{ fontSize: 12, fontWeight: 700, color: "#64748B" }}>Forfeit Denied</span>
+                      )}
+                    </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

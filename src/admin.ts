@@ -95,6 +95,7 @@ export function useAllProfiles() {
 
 export interface AdminContractProgressRow {
   contractId: string
+  projectId: string
   projectTitle: string
   studentName: string
   businessName: string
@@ -103,12 +104,15 @@ export interface AdminContractProgressRow {
   currentPhaseStatus: string | null
   currentPhaseNumber: number | null
   deadline: string | null
+  projectDeletedAt: string | null
+  forfeitStatus: "none" | "requested" | "approved" | "denied"
+  forfeitReason: string | null
 }
 
 async function fetchAllContractProgress(): Promise<AdminContractProgressRow[]> {
   const { data: contracts, error: cErr } = await supabase
     .from("contracts")
-    .select("id, project_id, student_id, total_phases, deadline")
+    .select("id, project_id, student_id, total_phases, deadline, forfeit_status, forfeit_reason")
     .order("started", { ascending: false })
   if (cErr) throw cErr
   if (!contracts || contracts.length === 0) return []
@@ -118,7 +122,7 @@ async function fetchAllContractProgress(): Promise<AdminContractProgressRow[]> {
   const contractIds = contracts.map((c) => c.id)
 
   const [projectsRes, studentsRes, phasesRes] = await Promise.all([
-    supabase.from("marketplace_projects").select("id, title, enterprise_id").in("id", projectIds),
+    supabase.from("marketplace_projects").select("id, title, enterprise_id, deleted_at").in("id", projectIds),
     supabase.from("profiles").select("id, name").in("id", studentIds),
     supabase.from("contract_phases").select("contract_id, number, status").in("contract_id", contractIds),
   ])
@@ -147,6 +151,7 @@ async function fetchAllContractProgress(): Promise<AdminContractProgressRow[]> {
 
     return {
       contractId: c.id,
+      projectId: c.project_id,
       projectTitle: project?.title ?? "Untitled Project",
       studentName: studentNameById.get(c.student_id) ?? "Unknown",
       businessName: project ? businessByEnterprise.get(project.enterprise_id) ?? "Unknown Business" : "Unknown Business",
@@ -155,6 +160,9 @@ async function fetchAllContractProgress(): Promise<AdminContractProgressRow[]> {
       currentPhaseStatus: current?.status ?? null,
       currentPhaseNumber: current?.number ?? null,
       deadline: c.deadline,
+      projectDeletedAt: (project as { deleted_at?: string | null } | undefined)?.deleted_at ?? null,
+      forfeitStatus: (c.forfeit_status ?? "none") as AdminContractProgressRow["forfeitStatus"],
+      forfeitReason: c.forfeit_reason ?? null,
     }
   })
 }
@@ -198,5 +206,52 @@ export async function promoteToAdmin(profileId: string): Promise<void> {
     .update({ role: "admin", verification_status: "Verified" })
     .eq("id", profileId)
 
+  if (error) throw error
+}
+
+// Removes the account's profile row. FK cascades (student/enterprise
+// profile, their projects, bids, contracts, etc.) take care of the rest —
+// the underlying Supabase Auth user itself can't be deleted from the client
+// SDK and may remain orphaned.
+export async function removeAccount(profileId: string): Promise<void> {
+  const { error } = await supabase.from("profiles").delete().eq("id", profileId)
+  if (error) throw error
+}
+
+// Soft-delete a project: it's archived (deleted_at set), not gone. Covers
+// both "archive after completion" (enterprise) and "delete" (admin) — same
+// mechanism, different trigger point.
+export async function archiveProject(projectId: string): Promise<void> {
+  const { error } = await supabase
+    .from("marketplace_projects")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", projectId)
+  if (error) throw error
+}
+
+export async function restoreProject(projectId: string): Promise<void> {
+  const { error } = await supabase
+    .from("marketplace_projects")
+    .update({ deleted_at: null })
+    .eq("id", projectId)
+  if (error) throw error
+}
+
+// Only ever removes a project that's already archived — permanent deletion
+// is a second, separate step from archiving, never a shortcut around it.
+export async function permanentlyDeleteProject(projectId: string): Promise<void> {
+  const { error } = await supabase
+    .from("marketplace_projects")
+    .delete()
+    .eq("id", projectId)
+    .not("deleted_at", "is", null)
+  if (error) throw error
+}
+
+export async function resolveForfeitRequest(contractId: string, approve: boolean): Promise<void> {
+  const { error } = await supabase
+    .from("contracts")
+    .update({ forfeit_status: approve ? "approved" : "denied" })
+    .eq("id", contractId)
   if (error) throw error
 }

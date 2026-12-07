@@ -508,7 +508,7 @@ export function HelpButton() {
   )
 }
 
-// Floating, always-reachable entry point (lower-left) in addition to the
+// Floating, always-reachable entry point (lower-right) in addition to the
 // topbar icon above — same HelpModal, just a second way in.
 export function FloatingHelpButton() {
   const [open, setOpen] = useState(false)
@@ -522,7 +522,7 @@ export function FloatingHelpButton() {
         title="Help & Support"
         style={{
           position: "fixed",
-          left: 20,
+          right: 20,
           bottom: 20,
           zIndex: 40,
           width: 48,

@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react"
 
+import { supabase } from "./lib/supabaseClient"
+
 import { getDevSnapshot } from "./devProfile"
 
 import { clientIdentity } from "./clientProfile"
@@ -429,6 +431,26 @@ export function useContractSummaries(): realContracts.ContractSummary[] {
 // argument means "whatever's currently selected," not "always newest."
 let selectedContractId: string | undefined
 
+// Pushes the other side's submit/approve into both Sprint Dashboard (dev)
+// and Milestone Tracking (enterprise) without a manual refresh — both read
+// the same `project` from this store, so one subscription covers either
+// direction.
+let realtimeChannel: ReturnType<typeof supabase.channel> | null = null
+
+function subscribeToContractRealtime(contractId: string) {
+  if (realtimeChannel && (realtimeChannel as unknown as { topic?: string }).topic?.endsWith(contractId)) return
+  if (realtimeChannel) supabase.removeChannel(realtimeChannel)
+
+  realtimeChannel = supabase
+    .channel(`contract-phases-${contractId}`)
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "contract_phases", filter: `contract_id=eq.${contractId}` },
+      () => void refreshRealProject(contractId),
+    )
+    .subscribe()
+}
+
 async function refreshRealProject(contractId?: string) {
   if (contractId) selectedContractId = contractId
 
@@ -438,6 +460,7 @@ async function refreshRealProject(contractId?: string) {
       realActive = true
       project = sp
       selectedContractId = sp.id
+      subscribeToContractRealtime(sp.id)
     } else {
       realActive = false
     }
@@ -481,6 +504,10 @@ export function clearRealContract() {
   realActive = false
   contractSummaries = []
   selectedContractId = undefined
+  if (realtimeChannel) {
+    supabase.removeChannel(realtimeChannel)
+    realtimeChannel = null
+  }
   realContracts.clearActiveContract()
   project = JSON.parse(JSON.stringify(seedProject)) as SprintProject
   emit()

@@ -93,6 +93,7 @@ interface RawContractRow {
   started: string
   deadline: string | null
   platform: string | null
+  forfeit_status: string | null
 }
 
 interface RawPhaseRow {
@@ -154,6 +155,7 @@ export interface ContractSummary {
   projectId: string
   title: string
   status: "Active" | "Completed"
+  forfeitStatus: "none" | "requested" | "approved" | "denied"
 }
 
 // Lists every contract this user is party to, for the Active Contract
@@ -180,6 +182,7 @@ export async function fetchMyContractSummaries(): Promise<ContractSummary[]> {
     projectId: c.project_id,
     title: titleById.get(c.project_id) || "Untitled Project",
     status: c.paid_to_date >= c.total_budget ? "Completed" : "Active",
+    forfeitStatus: (c.forfeit_status ?? "none") as ContractSummary["forfeitStatus"],
   }))
 }
 
@@ -730,4 +733,16 @@ export async function awardBid(bidId: string): Promise<void> {
   if (projStatusErr) throw projStatusErr
 
   await notify(bid.student_id, "success", `Your bid was awarded! The project is now an active contract.`)
+}
+
+// Enterprise requests to forfeit an awarded contract, with a reason; admin
+// reviews and approves/denies (see resolveForfeitRequest in admin.ts). RLS's
+// existing "contracts writable by participant or admin" policy already
+// covers this update.
+export async function requestForfeit(contractId: string, reason: string): Promise<void> {
+  const { error } = await supabase
+    .from("contracts")
+    .update({ forfeit_status: "requested", forfeit_reason: reason, forfeit_requested_at: new Date().toISOString() })
+    .eq("id", contractId)
+  if (error) throw error
 }

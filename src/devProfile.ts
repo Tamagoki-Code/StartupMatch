@@ -65,6 +65,8 @@ export interface DevBid {
   status: BidStatus
 
   placedAt: string
+
+  editCount: number
 }
 
 export interface MarketplaceProject {
@@ -457,6 +459,7 @@ const DEFAULT_BIDS: DevBid[] = [
     amount: "₱20,500",
     status: "Pending",
     placedAt: "Jul 30, 2025",
+    editCount: 0,
   },
 
   {
@@ -467,6 +470,7 @@ const DEFAULT_BIDS: DevBid[] = [
     amount: "₱26,000",
     status: "Awarded",
     placedAt: "Jul 22, 2025",
+    editCount: 0,
   },
 
   {
@@ -477,6 +481,7 @@ const DEFAULT_BIDS: DevBid[] = [
     amount: "₱21,000",
     status: "Declined",
     placedAt: "Jul 18, 2025",
+    editCount: 0,
   },
 ]
 
@@ -940,6 +945,8 @@ export function placeBid(projectId: string) {
       day: "numeric",
       year: "numeric",
     }),
+
+    editCount: 0,
   }
 
   state = { ...state, bids: [bid, ...state.bids] }
