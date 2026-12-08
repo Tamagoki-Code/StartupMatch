@@ -186,6 +186,50 @@ export async function fetchMyContractSummaries(): Promise<ContractSummary[]> {
   }))
 }
 
+export interface DisputedPhaseRow {
+  contractId: string
+  projectTitle: string
+  phaseNumber: number
+  title: string
+  reason: string | null
+}
+
+// Every disputed (flagged for changes) milestone across all of this
+// enterprise user's contracts, for the cross-project Disputes tab —
+// Milestone Tracking only ever shows one contract's phases at a time.
+export async function fetchMyDisputedPhases(): Promise<DisputedPhaseRow[]> {
+  const me = getCachedAuthProfile()
+  if (!me) return []
+
+  const contractRows = await fetchMyContractRows(me)
+  if (contractRows.length === 0) return []
+
+  const contractIds = contractRows.map((c) => c.id)
+  const { data: phaseRows, error: phaseErr } = await supabase
+    .from("contract_phases")
+    .select("contract_id, number, status, revision_reason, dev_title, client_title")
+    .in("contract_id", contractIds)
+    .eq("status", "disputed")
+  if (phaseErr) throw phaseErr
+  if (!phaseRows || phaseRows.length === 0) return []
+
+  const projectIds = [...new Set(contractRows.map((c) => c.project_id))]
+  const { data: projects } = await supabase
+    .from("marketplace_projects")
+    .select("id, title")
+    .in("id", projectIds)
+  const titleByProjectId = new Map((projects ?? []).map((p) => [p.id, p.title as string]))
+  const projectIdByContractId = new Map(contractRows.map((c) => [c.id, c.project_id]))
+
+  return phaseRows.map((p) => ({
+    contractId: p.contract_id,
+    projectTitle: titleByProjectId.get(projectIdByContractId.get(p.contract_id) ?? "") || "Untitled Project",
+    phaseNumber: p.number,
+    title: p.client_title || p.dev_title || `Milestone ${p.number}`,
+    reason: p.revision_reason,
+  }))
+}
+
 // Loads one contract's full detail — the one matching `contractId`, or (when
 // omitted, or not found among this user's contracts) the most recently
 // started one, same as the original single-contract behavior.

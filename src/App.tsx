@@ -4540,6 +4540,24 @@ function AdminSprintProgressView() {
   const { rows, loading, error, refresh } = useAllContractProgress();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmModal, setConfirmModal] = useState<{ type: "archive" | "delete"; projectId: string; projectTitle: string } | null>(null);
+  const [sortBy, setSortBy] = useState<"created" | "modified" | "alphabetical">("created");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [showArchived, setShowArchived] = useState(false);
+
+  const activeRows = useMemo(() => rows.filter((r) => !r.projectDeletedAt), [rows]);
+  const archivedRows = useMemo(() => rows.filter((r) => r.projectDeletedAt), [rows]);
+
+  function sortRows(list: AdminContractProgressRow[]): AdminContractProgressRow[] {
+    const dir = sortDir === "asc" ? 1 : -1;
+    return [...list].sort((a, b) => {
+      if (sortBy === "alphabetical") return a.projectTitle.localeCompare(b.projectTitle) * dir;
+      if (sortBy === "modified") return (a.lastActivityAt < b.lastActivityAt ? -1 : a.lastActivityAt > b.lastActivityAt ? 1 : 0) * dir;
+      return (a.startedAt < b.startedAt ? -1 : a.startedAt > b.startedAt ? 1 : 0) * dir;
+    });
+  }
+
+  const sortedActiveRows = useMemo(() => sortRows(activeRows), [activeRows, sortBy, sortDir]);
+  const sortedArchivedRows = useMemo(() => sortRows(archivedRows), [archivedRows, sortBy, sortDir]);
 
   async function runAction(id: string, action: () => Promise<void>) {
     setBusyId(id);
@@ -4563,6 +4581,34 @@ function AdminSprintProgressView() {
           Phase progress across every active contract on the platform.
         </p>
       </div>
+      {!loading && !error && rows.length > 0 && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 12.5, fontWeight: 600, color: "#64748B" }}>Sort by</span>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid #E2E8F0", fontSize: 12.5, fontFamily: "Inter, sans-serif", background: "#fff", color: "#0F172A" }}
+          >
+            <option value="created">Creation Date</option>
+            <option value="modified">Last Modified</option>
+            <option value="alphabetical">Alphabetical</option>
+          </select>
+          <button
+            onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+            style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid #E2E8F0", background: "#fff", color: "#475569", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "Inter, sans-serif" }}
+          >
+            {sortDir === "asc" ? "Ascending ↑" : "Descending ↓"}
+          </button>
+          {archivedRows.length > 0 && (
+            <button
+              onClick={() => setShowArchived((v) => !v)}
+              style={{ marginLeft: "auto", padding: "6px 10px", borderRadius: 6, border: "1px solid #E2E8F0", background: showArchived ? "#F8FAFC" : "#fff", color: "#475569", fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "Inter, sans-serif" }}
+            >
+              {showArchived ? "Hide" : "Show"} Archived Projects ({archivedRows.length})
+            </button>
+          )}
+        </div>
+      )}
       <Card style={{ overflow: "hidden" }}>
         {loading ? (
           <EmptyState variant="loading" message="Loading sprint progress…" />
@@ -4596,7 +4642,7 @@ function AdminSprintProgressView() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r: AdminContractProgressRow) => {
+                {(showArchived ? [...sortedActiveRows, ...sortedArchivedRows] : sortedActiveRows).map((r: AdminContractProgressRow) => {
                   const isBusy = busyId === r.contractId || busyId === r.projectId;
                   return (
                   <tr key={r.contractId} style={{ borderBottom: "1px solid #F1F5F9" }}>
@@ -8924,173 +8970,6 @@ function ProjectSpecForm({
         flexDirection: "column",
       }}
     >
-      {/* ── Top Nav ─────────────────────────────────────────────────── */}
-      <nav
-        style={{
-          background: "#fff",
-
-          borderBottom: "1px solid #E2E8F0",
-
-          padding: isMobile ? "0 16px" : "0 32px",
-
-          height: 58,
-
-          display: "flex",
-
-          alignItems: "center",
-
-          justifyContent: "space-between",
-
-          position: "sticky",
-
-          top: 0,
-
-          zIndex: 50,
-
-          boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-        }}
-      >
-        {/* Logo + back link */}
-        <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 12 : 20 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-            <div
-              style={{
-                width: 32,
-
-                height: 32,
-
-                borderRadius: 8,
-
-                background: "linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)",
-
-                display: "flex",
-
-                alignItems: "center",
-
-                justifyContent: "center",
-
-                flexShrink: 0,
-              }}
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <path
-                  d="M2.5 12L5.5 5.5l3 4.5 2.5-6.5L13 8"
-                  stroke="#fff"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-            {!isMobile && (
-              <span
-                style={{
-                  fontWeight: 800,
-
-                  fontSize: 15,
-
-                  color: "#0F172A",
-
-                  letterSpacing: "-0.02em",
-                }}
-              >
-                StartupMatch
-              </span>
-            )}
-          </div>
-          {!isMobile && <div style={{ width: 1, height: 20, background: "#E2E8F0" }} />}
-          <button
-            onClick={onBack}
-            style={{
-              display: "flex",
-
-              alignItems: "center",
-
-              gap: 6,
-
-              background: "none",
-
-              border: "none",
-
-              cursor: "pointer",
-
-              fontSize: 13.5,
-
-              fontWeight: 600,
-
-              color: "#475569",
-
-              fontFamily: "Inter, sans-serif",
-
-              padding: 0,
-
-              whiteSpace: "nowrap",
-
-              transition: "color 0.12s",
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.color = "#2563EB")}
-            onMouseLeave={(e) => (e.currentTarget.style.color = "#475569")}
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <path
-                d="M10 12L5 8l5-4"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            {isMobile ? "Back" : "Back to Client Dashboard"}
-          </button>
-        </div>
-
-        {/* User chip */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <HelpButton /><NotificationBell />
-          {!isMobile && (
-            <div style={{ textAlign: "right" }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: "#0F172A" }}>
-                {authProfile?.name || "Ernesto Dela Vega"}
-              </div>
-              <div style={{ fontSize: 11, color: "#64748B" }}>
-                {bizName}
-              </div>
-            </div>
-          )}
-          <div
-            style={{
-              width: 36,
-
-              height: 36,
-
-              borderRadius: "50%",
-
-              flexShrink: 0,
-
-              background: "linear-gradient(135deg, #ECFDF5, #6EE7B7)",
-
-              border: "2px solid #fff",
-
-              boxShadow: "0 0 0 1.5px #E2E8F0",
-
-              display: "flex",
-
-              alignItems: "center",
-
-              justifyContent: "center",
-
-              fontSize: 12,
-
-              fontWeight: 800,
-
-              color: "#065F46",
-            }}
-          >
-            {authProfile?.initials || "ED"}
-          </div>
-        </div>
-      </nav>
-
       {/* ── Form body ───────────────────────────────────────────────── */}
       <div
         style={{
@@ -9102,6 +8981,32 @@ function ProjectSpecForm({
         }}
       >
         <div style={{ maxWidth: 768, margin: "0 auto" }}>
+          <button
+            onClick={onBack}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              fontSize: 13.5,
+              fontWeight: 600,
+              color: "#475569",
+              fontFamily: "Inter, sans-serif",
+              padding: 0,
+              marginBottom: 16,
+              whiteSpace: "nowrap",
+              transition: "color 0.12s",
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.color = "#2563EB")}
+            onMouseLeave={(e) => (e.currentTarget.style.color = "#475569")}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M10 12L5 8l5-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            {isMobile ? "Back" : "Back to Client Dashboard"}
+          </button>
           {/* Progress indicator */}
           <div
             style={{
@@ -10524,6 +10429,8 @@ const clientNavItems = [
 
   { icon: IconLogs, label: "Project Contracts", id: "contracts" },
 
+  { icon: IconBell, label: "Disputes", id: "disputes" },
+
   { icon: IconMarket, label: "Post a Project", id: "specform" },
 
   { icon: IconMessages, label: "Messages", id: "messages" },
@@ -11076,6 +10983,7 @@ function ClientOverview({ isMobile, onNavigate }: { isMobile: boolean; onNavigat
   // Edge: remaining could go negative if overpaid — clamp to 0
   const remaining = Math.max(0, (project?.totalBudget ?? 0) - (project?.paidToDate ?? 0));
   const needsReview = phases.filter((p) => p.status === "in_review").length;
+  const needsAttention = phases.filter((p) => p.status === "disputed").length;
   const hasRealContractForBanner = !getCachedAuthProfile() || isUsingRealContract();
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
@@ -11095,18 +11003,20 @@ function ClientOverview({ isMobile, onNavigate }: { isMobile: boolean; onNavigat
             gap: 8,
             padding: "12px 16px",
             borderRadius: 10,
-            background: needsReview > 0 ? "#FFFBEB" : "#F0FDF4",
-            border: `1px solid ${needsReview > 0 ? "#FDE68A" : "#BBF7D0"}`,
-            color: needsReview > 0 ? "#92400E" : "#166534",
+            background: needsAttention > 0 ? "#FEF2F2" : needsReview > 0 ? "#FFFBEB" : "#F0FDF4",
+            border: `1px solid ${needsAttention > 0 ? "#FECACA" : needsReview > 0 ? "#FDE68A" : "#BBF7D0"}`,
+            color: needsAttention > 0 ? "#B91C1C" : needsReview > 0 ? "#92400E" : "#166534",
             fontSize: 13.5,
             fontWeight: 600,
           }}
         >
-          <span>{needsReview > 0 ? "📝" : "✅"}</span>
+          <span>{needsAttention > 0 ? "⚠" : needsReview > 0 ? "📝" : "✅"}</span>
           <span>
-            {needsReview > 0
-              ? `You have ${needsReview} milestone${needsReview > 1 ? "s" : ""} waiting for your review.`
-              : "Nothing needs your attention right now."}
+            {needsAttention > 0
+              ? `${needsAttention} milestone${needsAttention > 1 ? "s need" : " needs"} your attention — a change was requested.`
+              : needsReview > 0
+                ? `You have ${needsReview} milestone${needsReview > 1 ? "s" : ""} waiting for your review.`
+                : "Nothing needs your attention right now."}
           </span>
         </div>
       )}
@@ -11157,6 +11067,67 @@ function ClientOverview({ isMobile, onNavigate }: { isMobile: boolean; onNavigat
           <EmptyState icon={<IconKanban size={20} />} message="No active contract yet. Award a bid on one of your postings to start tracking it here." />
         </Card>
       )}
+    </div>
+  );
+}
+
+// Every flagged/disputed milestone across all of this client's projects,
+// in one place — Milestone Tracking only ever shows one contract at a time.
+function DisputesPage({ onSelectContract }: { onSelectContract?: (contractId: string) => void }) {
+  const [rows, setRows] = useState<contractsApi.DisputedPhaseRow[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    contractsApi
+      .fetchMyDisputedPhases()
+      .then((r) => {
+        if (!cancelled) setRows(r);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 20, flex: 1, minWidth: 0 }}>
+      <div>
+        <h1 style={{ margin: "0 0 6px", fontSize: 26, fontWeight: 700, color: "#0F172A", letterSpacing: "-0.03em" }}>Disputes</h1>
+        <p style={{ margin: 0, fontSize: 13.5, color: "#64748B" }}>Every milestone across your projects that's been flagged for changes, in one place.</p>
+      </div>
+      <Card style={{ overflow: "hidden" }}>
+        {loading ? (
+          <div style={{ padding: 20, fontSize: 13, color: "#64748B" }}>Loading…</div>
+        ) : rows.length === 0 ? (
+          <EmptyState icon={<IconBell size={20} />} message="Nothing flagged right now. Disputed milestones across your projects will show up here." />
+        ) : (
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+              <thead><tr style={{ background: "#F8FAFC" }}>{["Project", "Milestone", "Reason", ""].map((h) => (<th key={h} style={{ padding: "10px 16px", textAlign: "left", fontSize: 11, fontWeight: 600, color: "#94A3B8", textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "1px solid #E2E8F0", whiteSpace: "nowrap" }}>{h}</th>))}</tr></thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={`${r.contractId}-${r.phaseNumber}-${i}`} style={{ borderBottom: "1px solid #F1F5F9" }}>
+                    <td style={{ padding: "14px 16px", fontWeight: 600, color: "#0F172A", whiteSpace: "nowrap" }}>{r.projectTitle}</td>
+                    <td style={{ padding: "14px 16px", color: "#475569", whiteSpace: "nowrap" }}>Milestone {r.phaseNumber}: {r.title}</td>
+                    <td style={{ padding: "14px 16px", color: "#64748B" }}>{r.reason || "—"}</td>
+                    <td style={{ padding: "14px 16px", whiteSpace: "nowrap" }}>
+                      <button
+                        onClick={() => onSelectContract?.(r.contractId)}
+                        style={{ padding: "5px 10px", borderRadius: 6, border: "1px solid #BFDBFE", background: "#EFF6FF", color: "#2563EB", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "Inter, sans-serif" }}
+                      >
+                        Open
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }
@@ -12869,6 +12840,13 @@ function MilestoneTrackingPage({
                 }}
               />
             </div>
+          ) : clientNav === "disputes" ? (
+            <DisputesPage
+              onSelectContract={(contractId) => {
+                selectContract(contractId);
+                setClientNav("milestone");
+              }}
+            />
           ) : clientNav === "auditlog" ? (
             <div style={{ flex: 1, minWidth: 0 }}>
               <ContractActivityLog isMobile={isMobile} onBack={() => setClientNav("overview")} />
@@ -14490,7 +14468,7 @@ function MilestoneTrackingPage({
                                   flex: 1,
                                 }}
                               >
-                                Platform admin Juanita Arceo has been notified.
+                                A PSITS moderator has been notified.
                                 Expected resolution within 48 hours.
                               </span>
                             </div>

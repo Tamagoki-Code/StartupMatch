@@ -107,12 +107,14 @@ export interface AdminContractProgressRow {
   projectDeletedAt: string | null
   forfeitStatus: "none" | "requested" | "approved" | "denied"
   forfeitReason: string | null
+  startedAt: string
+  lastActivityAt: string
 }
 
 async function fetchAllContractProgress(): Promise<AdminContractProgressRow[]> {
   const { data: contracts, error: cErr } = await supabase
     .from("contracts")
-    .select("id, project_id, student_id, total_phases, deadline, forfeit_status, forfeit_reason")
+    .select("id, project_id, student_id, total_phases, deadline, forfeit_status, forfeit_reason, started")
     .order("started", { ascending: false })
   if (cErr) throw cErr
   if (!contracts || contracts.length === 0) return []
@@ -124,7 +126,7 @@ async function fetchAllContractProgress(): Promise<AdminContractProgressRow[]> {
   const [projectsRes, studentsRes, phasesRes] = await Promise.all([
     supabase.from("marketplace_projects").select("id, title, enterprise_id, deleted_at").in("id", projectIds),
     supabase.from("profiles").select("id, name").in("id", studentIds),
-    supabase.from("contract_phases").select("contract_id, number, status").in("contract_id", contractIds),
+    supabase.from("contract_phases").select("contract_id, number, status, submitted_at, approved_at").in("contract_id", contractIds),
   ])
   if (projectsRes.error) throw projectsRes.error
   if (studentsRes.error) throw studentsRes.error
@@ -148,6 +150,12 @@ async function fetchAllContractProgress(): Promise<AdminContractProgressRow[]> {
     const completedPhases = phases.filter((p) => p.status === "completed").length
     const current = phases.find((p) => p.status !== "completed") ?? phases[phases.length - 1] ?? null
     const project = projectById.get(c.project_id)
+    const activityTimestamps = phases
+      .flatMap((p) => [p.submitted_at, p.approved_at])
+      .filter((t): t is string => !!t)
+    const lastActivityAt = activityTimestamps.length > 0
+      ? activityTimestamps.reduce((latest, t) => (t > latest ? t : latest))
+      : c.started
 
     return {
       contractId: c.id,
@@ -163,6 +171,8 @@ async function fetchAllContractProgress(): Promise<AdminContractProgressRow[]> {
       projectDeletedAt: (project as { deleted_at?: string | null } | undefined)?.deleted_at ?? null,
       forfeitStatus: (c.forfeit_status ?? "none") as AdminContractProgressRow["forfeitStatus"],
       forfeitReason: c.forfeit_reason ?? null,
+      startedAt: c.started,
+      lastActivityAt,
     }
   })
 }
