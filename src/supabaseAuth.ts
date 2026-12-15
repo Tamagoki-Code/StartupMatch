@@ -24,8 +24,8 @@ export interface AuthedProfile {
 
 // ─── In-memory cache ───────────────────────────────────────────────────────────
 // Populated on sign-in/sign-up so devProfile.ts / clientProfile.ts / roleAccess.ts
-// can overlay real Supabase-backed identity onto the mock stores without a
-// larger rewrite of App.tsx's role-resolution flow.
+// can overlay the real Supabase-backed identity onto the client-side profile
+// stores without a larger rewrite of App.tsx's role-resolution flow.
 
 let cachedProfile: AuthedProfile | null = null
 

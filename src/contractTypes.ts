@@ -1,6 +1,6 @@
 // Shared types for the sprint/milestone contract system. Split out from
-// projectStore.ts so both the mock store and the real Supabase-backed
-// contracts.ts can depend on the same shapes without a circular import.
+// projectStore.ts so both it and the Supabase-backed contracts.ts can depend
+// on the same shapes without a circular import.
 
 export type SprintPhaseStatus = "completed" | "active" | "in_review" | "disputed" | "revision" | "upcoming"
 

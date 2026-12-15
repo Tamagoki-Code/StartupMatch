@@ -25,77 +25,32 @@ export interface ClientIdentity {
 
 export type VerificationStatus = "Verified" | "Pending Review" | "Under Review" | "Rejected"
 
-// ─── Mock data ─────────────────────────────────────────────────────────────────
+// ─── Empty value ──────────────────────────────────────────────────────────────
 
-const DEFAULT_CLIENT: ClientIdentity = {
-  name: "Ernesto Dela Vega",
+// Zero value until a real enterprise profile is applied — never placeholder
+// business details (permit numbers, business names) that could be mistaken
+// for the signed-in user's own.
+const EMPTY_CLIENT: ClientIdentity = {
+  name: "",
 
-  initials: "ED",
+  initials: "",
 
-  avatarColors: ["#ECFDF5", "#065F46"],
+  avatarColors: ["#F1F5F9", "#475569"],
 
-  business: "Apokon Hardware MSME",
+  business: "",
 
-  barangay: "Apokon",
+  barangay: "",
 
-  permit: "DTI-REG-2024-08812",
+  permit: "",
 
-  email: "ernesto@apokonhardware.com.ph",
+  email: "",
 
-  verificationStatus: "Verified",
-}
-
-const MOCK_CLIENTS: Record<string, ClientIdentity> = {
-  "ernesto@apokonhardware.com.ph": {
-    name: "Ernesto Dela Vega",
-    initials: "ED",
-    avatarColors: ["#ECFDF5", "#065F46"],
-
-    business: "Apokon Hardware MSME",
-    barangay: "Apokon",
-
-    permit: "DTI-REG-2024-08812",
-    email: "ernesto@apokonhardware.com.ph",
-
-    verificationStatus: "Verified",
-  },
-
-  "rvillanueva@davaofrutis.com.ph": {
-    name: "Ramon Villanueva",
-    initials: "RV",
-    avatarColors: ["#EFF6FF", "#1E40AF"],
-
-    business: "Davao Fruits Corp.",
-    barangay: "Magugpo West",
-
-    permit: "DTI-REG-2024-08813",
-    email: "rvillanueva@davaofrutis.com.ph",
-
-    verificationStatus: "Pending Review",
-  },
-
-  "rcamacho@citymalltagum.com": {
-    name: "Rowena Camacho",
-    initials: "RC",
-    avatarColors: ["#F5F3FF", "#5B21B6"],
-
-    business: "CityMall Tagum",
-    barangay: "Magugpo West",
-
-    permit: "DTI-REG-2022-11140",
-    email: "rcamacho@citymalltagum.com",
-
-    verificationStatus: "Verified",
-  },
+  verificationStatus: "Pending Review",
 }
 
 // ─── Store ─────────────────────────────────────────────────────────────────────
 
-// Demo enterprise emails, shared with role resolution (roleAccess.ts) so the
-// fake-account roster has one source of truth.
-export const MOCK_CLIENT_EMAILS: readonly string[] = Object.keys(MOCK_CLIENTS)
-
-let state: ClientIdentity = { ...DEFAULT_CLIENT }
+let state: ClientIdentity = { ...EMPTY_CLIENT }
 
 const listeners = new Set<() => void>()
 
@@ -119,40 +74,35 @@ export function useClientProfile(): ClientIdentity {
   return useSyncExternalStore(subscribeClientStore, getClientSnapshot)
 }
 
-export function clientIdentity(): ClientIdentity {
-  return state
-}
-
 export function signInAsClient(email?: string) {
   const key = email?.trim().toLowerCase()
 
-  // Real Supabase-backed account takes precedence over the mock roster.
+  // Only a real Supabase-backed enterprise profile is authoritative; there is
+  // no offline roster. Signing out (no email) resets to the empty client.
   const cached = getCachedAuthProfile()
-  const authIdentity: ClientIdentity | undefined =
-    cached && cached.role === "enterprise" && cached.email.trim().toLowerCase() === key
-      ? {
-          name: cached.name,
-          initials: cached.initials || cached.name.slice(0, 2).toUpperCase(),
-          avatarColors: ["#ECFDF5", "#065F46"],
-          business: cached.business || "",
-          barangay: cached.barangay || "",
-          permit: cached.permit || "",
-          email: cached.email,
-          verificationStatus: cached.verificationStatus,
-        }
-      : undefined
+  if (!cached || cached.role !== "enterprise" || cached.email.trim().toLowerCase() !== key) {
+    state = { ...EMPTY_CLIENT }
+    emit()
+    return
+  }
 
-  const identity = authIdentity ?? (key ? MOCK_CLIENTS[key] : undefined)
-
-  state = identity ? { ...DEFAULT_CLIENT, ...identity } : { ...DEFAULT_CLIENT }
+  state = {
+    ...EMPTY_CLIENT,
+    name: cached.name,
+    initials: cached.initials || cached.name.slice(0, 2).toUpperCase(),
+    avatarColors: ["#ECFDF5", "#065F46"],
+    business: cached.business || "",
+    barangay: cached.barangay || "",
+    permit: cached.permit || "",
+    email: cached.email,
+    verificationStatus: cached.verificationStatus,
+  }
 
   emit()
 }
 
 // Editable identity fields (Settings page) — name/business/barangay.
-// No-op writes for demo/mock accounts; real accounts write straight to
-// Supabase (no separate "real" flag needed — a mock client never has a
-// cached real auth profile to check against).
+// Local state first, then the Supabase write for real enterprise accounts.
 export function updateClientIdentity(patch: { name?: string; business?: string; barangay?: string }) {
   const allowed: Partial<ClientIdentity> = {}
   if (typeof patch.name === "string" && patch.name.trim()) allowed.name = patch.name.trim()

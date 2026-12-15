@@ -6,7 +6,6 @@
 // spec-literal read-only view if needed.
 
 import type { VerificationStatus } from "./devProfile"
-import { MOCK_CLIENT_EMAILS } from "./clientProfile"
 import { getCachedAuthProfile } from "./supabaseAuth"
 
 // ─── Page & role types ────────────────────────────────────────────────────────
@@ -48,9 +47,6 @@ export const ROLE_PAGE_MAP: Record<Exclude<AppRole, "guest">, AppPage[]> = {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-// Demo enterprise roster, built once from clientProfile.ts's MOCK_CLIENTS.
-const KNOWN_ENTERPRISE_EMAILS = new Set(MOCK_CLIENT_EMAILS)
-
 // Check if a page is allowed for a given role.
 // Guest has no allowed pages; auth is never exposed via switcher (filtered separately).
 export function isPageAllowed(page: AppPage, role: AppRole): boolean {
@@ -80,7 +76,8 @@ export function getAllowedPages(role: AppRole): AppPage[] {
 // Resolve AppRole from sign-in email + selected AuthPage role + verification status.
 // Edge cases: trimmed lower-case email, unknown email → fallback to selected role's base type.
 // Moderator detection: email ends with @psits.org.ph OR AuthPage role === 'admin'.
-// Enterprise detection: known client emails or AuthPage role === 'enterprise'.
+// Enterprise detection: AuthPage role === 'enterprise' (a signed-in account
+// uses its stored role, which is authoritative).
 // Otherwise student. Pending/rejected does not change role type — gating is done via PendingVerification UI.
 // _verification is intentionally unused for role resolution (kept for future extensibility and API symmetry).
 export function resolveRole(
@@ -109,8 +106,9 @@ export function resolveRole(
       return "admin"
     }
 
-    // Known enterprise client emails (from clientProfile.ts MOCK_CLIENTS)
-    if (selectedRole === "enterprise" || (isValidEmail && KNOWN_ENTERPRISE_EMAILS.has(em))) {
+    // Enterprise only via the selected role — the stored profile role above
+    // is authoritative for every signed-in account.
+    if (selectedRole === "enterprise") {
       return "enterprise"
     }
 

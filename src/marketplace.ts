@@ -5,9 +5,9 @@ import { getCachedAuthProfile } from "./supabaseAuth"
 import type { MarketplaceProject, DevBid } from "./devProfile"
 
 // ─── Mapping helpers ─────────────────────────────────────────────────────────
-// Real rows are reshaped into the exact UI types the mock stores already use
-// (MarketplaceProject / DevBid) so MarketplaceFeed/BidsView render either
-// source without changes.
+// Real rows are reshaped into the exact UI types the views already use
+// (MarketplaceProject / DevBid) so MarketplaceFeed/BidsView render straight
+// from Supabase rows.
 
 function formatPeso(n: number | null): string {
   if (n === null || !Number.isFinite(n)) return "—"
@@ -77,22 +77,21 @@ async function fetchOpenProjects(): Promise<MarketplaceProject[]> {
   }))
 }
 
-// enabled=false (no real Supabase account signed in) skips the fetch and
-// returns an empty, non-loading result — callers fall back to mock data.
-export function useMarketplaceProjects(enabled: boolean) {
+// Real listings from Supabase. No signed-in account means the fetch fails
+// quietly and the list stays empty.
+export function useMarketplaceProjects() {
   const [projects, setProjects] = useState<MarketplaceProject[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const refresh = useCallback(() => {
-    if (!enabled) return
     setLoading(true)
     setError(null)
     fetchOpenProjects()
       .then(setProjects)
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load marketplace"))
       .finally(() => setLoading(false))
-  }, [enabled])
+  }, [])
 
   useEffect(() => {
     refresh()
@@ -273,21 +272,21 @@ export async function updateBidAmount(bidId: string, amount: number): Promise<vo
   }
 }
 
-export function useMyBids(enabled: boolean) {
+export function useMyBids() {
   const [bids, setBids] = useState<DevBid[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const refresh = useCallback(() => {
     const me = getCachedAuthProfile()
-    if (!enabled || !me) return
+    if (!me) return
     setLoading(true)
     setError(null)
     fetchMyBidsFromDb(me.id)
       .then(setBids)
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load bids"))
       .finally(() => setLoading(false))
-  }, [enabled])
+  }, [])
 
   useEffect(() => {
     refresh()
