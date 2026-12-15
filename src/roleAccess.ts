@@ -6,6 +6,7 @@
 // spec-literal read-only view if needed.
 
 import type { VerificationStatus } from "./devProfile"
+import { MOCK_CLIENT_EMAILS } from "./clientProfile"
 import { getCachedAuthProfile } from "./supabaseAuth"
 
 // ─── Page & role types ────────────────────────────────────────────────────────
@@ -46,6 +47,9 @@ export const ROLE_PAGE_MAP: Record<Exclude<AppRole, "guest">, AppPage[]> = {
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
+
+// Demo enterprise roster, built once from clientProfile.ts's MOCK_CLIENTS.
+const KNOWN_ENTERPRISE_EMAILS = new Set(MOCK_CLIENT_EMAILS)
 
 // Check if a page is allowed for a given role.
 // Guest has no allowed pages; auth is never exposed via switcher (filtered separately).
@@ -106,15 +110,7 @@ export function resolveRole(
     }
 
     // Known enterprise client emails (from clientProfile.ts MOCK_CLIENTS)
-    const knownEnterprise = new Set([
-      "ernesto@apokonhardware.com.ph",
-      "rvillanueva@davaofrutis.com.ph",
-      "rcamacho@citymalltagum.com",
-    ])
-    if (
-      selectedRole === "enterprise" ||
-      (isValidEmail && knownEnterprise.has(em))
-    ) {
+    if (selectedRole === "enterprise" || (isValidEmail && KNOWN_ENTERPRISE_EMAILS.has(em))) {
       return "enterprise"
     }
 

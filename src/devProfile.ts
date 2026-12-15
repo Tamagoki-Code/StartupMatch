@@ -284,6 +284,29 @@ const DEFAULT_DEVELOPER: DeveloperProfileData = {
   ],
 }
 
+// Empty stand-in for everything loaded from Supabase (skills, portfolio,
+// reviews, stats). A real account starts from this instead of the demo
+// roster's mock data, so a slow — or failed — real fetch never renders
+// Marco's portfolio under someone else's name.
+const EMPTY_DEV_EXTRAS: Pick<
+  DeveloperProfileData,
+  "skills" | "tools" | "availability" | "stats" | "links" | "projects" | "reviews"
+> = {
+  skills: [],
+
+  tools: [],
+
+  availability: true,
+
+  stats: { projectsCompleted: 0, peerScore: "—", responseRate: "—" },
+
+  links: [],
+
+  projects: [],
+
+  reviews: [],
+}
+
 // Demo accounts: sign in with any of these emails to preview a verification state.
 
 const MOCK_USERS: Record<string, DevIdentity> = {
@@ -715,7 +738,10 @@ export function loadRealDevProfileForCurrentUser() {
       emit()
     })
     .catch(() => {
-      // leave the identity-only overlay from signInAs() in place
+      // A failed fetch must not leave the demo roster's portfolio/reviews/stats
+      // showing under a real account's name — fall back to empty extras.
+      state = { ...state, profile: { ...state.profile, ...EMPTY_DEV_EXTRAS } }
+      emit()
     })
 }
 
@@ -748,9 +774,15 @@ export function signInAs(email?: string) {
 
     const identity = authIdentity ?? (key ? MOCK_USERS[key] : undefined)
     const base = identity ? { ...DEFAULT_DEVELOPER, ...identity } : DEFAULT_DEVELOPER
-    // Edge: persisted skills/tools should not overwrite identity name/email
-    const persisted = loadPersistedProfile()
-    const nextProfile = persisted ? { ...base, ...persisted, ...identity } as DeveloperProfileData : base
+    // A real account starts with empty extras, never the demo roster's mock
+    // portfolio/reviews/stats — loadRealDevProfileForCurrentUser() fills them
+    // in, and a failed fetch leaves them empty rather than fake.
+    const shell = authIdentity ? { ...base, ...EMPTY_DEV_EXTRAS } : base
+    // Edge: persisted skills/tools should not overwrite identity name/email.
+    // Also scoped to demo accounts: the localStorage key is unscoped, so a real
+    // account must not inherit edits another account left on this browser.
+    const persisted = authIdentity ? null : loadPersistedProfile()
+    const nextProfile = persisted ? { ...shell, ...persisted, ...identity } as DeveloperProfileData : shell
     // If identity exists, ensure identity fields win over persisted (name/email/verification)
     if (identity) {
       nextProfile.name = identity.name

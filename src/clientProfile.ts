@@ -91,6 +91,10 @@ const MOCK_CLIENTS: Record<string, ClientIdentity> = {
 
 // ─── Store ─────────────────────────────────────────────────────────────────────
 
+// Demo enterprise emails, shared with role resolution (roleAccess.ts) so the
+// fake-account roster has one source of truth.
+export const MOCK_CLIENT_EMAILS: readonly string[] = Object.keys(MOCK_CLIENTS)
+
 let state: ClientIdentity = { ...DEFAULT_CLIENT }
 
 const listeners = new Set<() => void>()
