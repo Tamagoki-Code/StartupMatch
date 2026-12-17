@@ -4,8 +4,9 @@ Everything in branch `support-tickets-marketplace-polish` compared with
 `Tamagoki-Code/StartupMatch` `main` at commit `9e05909` ("Sprint auto-advance,
 contract activity log, mobile Messages, admin inbox", 2026-11-24).
 
-19 files changed. No existing feature was removed except the admin **Messages**
-page, which is replaced by **Support Tickets** (see below).
+19 files changed, plus the mock-data removal listed under **Everyone**. No
+existing feature was removed except the admin **Messages** page, which is
+replaced by **Support Tickets** (see below).
 
 ---
 
@@ -41,8 +42,8 @@ If you merge without running it, the marketplace page will not load (it reads
 - **Bids:** status colours fixed ("Awarded" is green, it was amber like
   "Pending"). On phones each bid is a card so amount and status stay visible.
 - **Sprint Board / Overview:** countdowns never show negative days
-  ("62d overdue", "Due today", "No deadline set"); the deadline chip is red only
-  when actually overdue; "Reset demo data" is hidden from real accounts.
+  ("62d overdue", "Due today", "No deadline set") and the deadline chip is red
+  only when actually overdue.
 - **Resume Check:** a two-mode switch and a drag-and-drop upload area with a
   progress bar while the AI model downloads.
 
@@ -75,6 +76,10 @@ If you merge without running it, the marketplace page will not load (it reads
   the browser tab, sign-in page and sidebars.
 - **Sign-in page:** clearer error states (no "Security event logged" for simple
   typos), upload feedback, password hint, loading spinner.
+- **No sample data:** every screen now reads only the signed-in account's real
+  Supabase data. The old offline demo roster (`Marco Ramirez`, `Apokon Hardware`,
+  the seeded contract and bids) and the "Reset demo data" button are gone, so a
+  fresh account sees proper empty states instead of someone else's records.
 
 ---
 
@@ -103,7 +108,7 @@ If you merge without running it, the marketplace page will not load (it reads
 | Area | Files |
 |---|---|
 | New | `src/SupportTickets.tsx`, `src/support.ts`, `src/avatar.ts`, `src/timeline.ts`, `src/timeline.test.ts`, `public/favicon.svg`, two migrations |
-| Changed | `src/App.tsx`, `src/AuthPage.tsx`, `src/index.css`, `src/admin.ts`, `src/messages.ts`, `src/marketplace.ts`, `src/notifications.ts`, `src/devProfile.ts`, `src/cloudinary.ts` (optional upload folder), `src/resume/ResumeCheckPage.tsx`, `.figma/make/site.json` (tab icon) |
+| Changed | `src/App.tsx`, `src/AuthPage.tsx`, `src/index.css`, `src/admin.ts`, `src/messages.ts`, `src/marketplace.ts`, `src/notifications.ts`, `src/devProfile.ts`, `src/clientProfile.ts`, `src/projectStore.ts`, `src/contractTypes.ts`, `src/roleAccess.ts`, `src/supabaseAuth.ts`, `src/cloudinary.ts` (optional upload folder), `src/resume/ResumeCheckPage.tsx`, `.figma/make/site.json` (tab icon) |
 
 Checks: TypeScript clean, 17 tests pass (6 new for timeline/duration), build passes.
 
@@ -120,6 +125,9 @@ Checks: TypeScript clean, 17 tests pass (6 new for timeline/duration), build pas
 4. Settings → upload a profile photo / business logo; it appears in the top bar,
    sidebar and Messages.
 5. Open the app on a phone: Bids, Messages and the notification panel fit the screen.
+6. Sign in with a **new** student account (no bids, no contract): Marketplace,
+   Bids and Sprint Board show their empty states, never a placeholder name,
+   budget or contract.
 
 ---
 

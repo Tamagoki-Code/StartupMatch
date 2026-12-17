@@ -18,14 +18,11 @@ import AuthPage from "./AuthPage";
 
 import {
   useDevProfile,
-  useDevBids,
-  placeBid,
   signInAs,
   setAvailability,
   updateDevProfile,
   updateDevIdentity,
   updateDevLinks,
-  MARKETPLACE_PROJECTS,
   loadRealDevProfileForCurrentUser,
   clearRealDevProfile,
 } from "./devProfile";
@@ -48,7 +45,6 @@ import {
   disputePhase,
   markNotificationRead,
   markAllNotificationsRead,
-  resetDemo,
   formatPeso,
   isUsingRealContract,
   loadRealContractForCurrentUser,
@@ -3425,15 +3421,11 @@ function MarketplaceFeed({
   isMobile: boolean;
   onMessageOwner?: (enterpriseId: string) => Promise<void>;
 }) {
-  const [placed, setPlaced] = useState<Record<string, boolean>>({});
   const [bidTarget, setBidTarget] = useState<{ id: string; title: string } | null>(null);
   const [messaging, setMessaging] = useState<string | null>(null);
   const [messageError, setMessageError] = useState<{ id: string; text: string } | null>(null);
 
-  const authProfile = getCachedAuthProfile();
-  const isRealAccount = !!authProfile;
-  const { projects: realProjects, refresh: refreshProjects } = useMarketplaceProjects(isRealAccount);
-  const projects = isRealAccount ? realProjects : MARKETPLACE_PROJECTS;
+  const { projects, refresh: refreshProjects } = useMarketplaceProjects();
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
@@ -3675,17 +3667,7 @@ function MarketplaceFeed({
               </button>
             )}
             <button
-              onClick={() => {
-                if (isRealAccount) {
-                  setBidTarget({ id: project.id, title: project.title });
-                  return;
-                }
-
-                placeBid(project.id);
-
-                setPlaced((s) => ({ ...s, [project.id]: true }));
-              }}
-              disabled={placed[project.id]}
+              onClick={() => setBidTarget({ id: project.id, title: project.title })}
               style={{
                 flex: 1,
 
@@ -3693,13 +3675,13 @@ function MarketplaceFeed({
 
                 borderRadius: 8,
 
-                cursor: placed[project.id] ? "default" : "pointer",
+                cursor: "pointer",
 
-                background: placed[project.id] ? "#F0FDF4" : "#2563EB",
+                background: "#2563EB",
 
-                color: placed[project.id] ? "#16A34A" : "#fff",
+                color: "#fff",
 
-                border: placed[project.id] ? "1px solid #BBF7D0" : "none",
+                border: "none",
 
                 fontFamily: "Inter, sans-serif",
 
@@ -3716,15 +3698,7 @@ function MarketplaceFeed({
                 gap: 6,
               }}
             >
-              {placed[project.id] ? (
-                <>
-                  <IconCheck size={12} /> Bid Placed
-                </>
-              ) : (
-                <>
-                  Place Bid <IconChevron size={14} dir="right" />
-                </>
-              )}
+              Place Bid <IconChevron size={14} dir="right" />
             </button>
             </div>
             {messageError?.id === project.id && (
@@ -3739,7 +3713,6 @@ function MarketplaceFeed({
           onClose={() => setBidTarget(null)}
           onSubmit={async (amount) => {
             await placeBidOnProject(bidTarget.id, amount);
-            setPlaced((s) => ({ ...s, [bidTarget.id]: true }));
             refreshProjects();
           }}
         />
@@ -3749,11 +3722,7 @@ function MarketplaceFeed({
 }
 
 function BidsView({ isMobile = false }: { isMobile?: boolean }) {
-  const mockBids = useDevBids();
-  const authProfile = getCachedAuthProfile();
-  const isRealAccount = !!authProfile;
-  const { bids: realBids, refresh: refreshBids } = useMyBids(isRealAccount);
-  const bids = isRealAccount ? realBids : mockBids;
+  const { bids, refresh: refreshBids } = useMyBids();
   const [editTarget, setEditTarget] = useState<DevBid | null>(null);
 
   return (
@@ -3809,7 +3778,7 @@ function BidsView({ isMobile = false }: { isMobile?: boolean }) {
                 </span>
                 <span style={{ color: "#64748B" }}>Placed {bid.placedAt}</span>
               </div>
-              {isRealAccount && bid.status === "Pending" && bid.editCount < MAX_BID_EDITS && (
+              {bid.status === "Pending" && bid.editCount < MAX_BID_EDITS && (
                 <button
                   onClick={() => setEditTarget(bid)}
                   style={{ alignSelf: "flex-start", background: "none", border: "none", color: "#2563EB", fontSize: 12.5, fontWeight: 600, cursor: "pointer", padding: 0, fontFamily: "Inter, sans-serif" }}
@@ -3923,7 +3892,7 @@ function BidsView({ isMobile = false }: { isMobile?: boolean }) {
                       <StatusPill status={bid.status} />
                     </td>
                     <td style={{ padding: "14px 20px", whiteSpace: "nowrap" }}>
-                      {isRealAccount && bid.status === "Pending" && bid.editCount < MAX_BID_EDITS ? (
+                      {bid.status === "Pending" && bid.editCount < MAX_BID_EDITS ? (
                         <button
                           onClick={() => setEditTarget(bid)}
                           style={{ background: "none", border: "1px solid #E2E8F0", borderRadius: 6, padding: "5px 10px", color: "#2563EB", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "Inter, sans-serif" }}
@@ -4254,8 +4223,8 @@ function StudentSidebar({
   // Admin never renders this sidebar (it gets AdminSidebar instead).
   const visibleItems = studentNavItems;
   const project = useProjectStore();
-  // Demo sessions show the seed project; a real user only once a real contract is loaded.
-  const hasProject = !getCachedAuthProfile() || isUsingRealContract();
+  // Contract chips only appear once a real contract is loaded.
+  const hasProject = isUsingRealContract();
   const contracts = useContractSummaries();
 
   const profile = useDevProfile();
@@ -4806,9 +4775,9 @@ function SprintDashboard({
     return <AdminSprintProgressView />;
   }
 
-  // A real account with no awarded contract yet has nothing to show here —
-  // don't display the demo project as if it were theirs.
-  if (getCachedAuthProfile() && !isUsingRealContract()) {
+  // No awarded contract yet — nothing to show here, so render the empty state
+  // instead of contract detail.
+  if (!isUsingRealContract()) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
         <div>
@@ -7597,10 +7566,9 @@ function SprintOverview({
 }) {
   const project = useProjectStore();
 
-  // A real account with no awarded contract yet has nothing to show here —
-  // don't display the demo/seed project as if it were theirs (same class
-  // of bug already fixed on SprintDashboard and the enterprise Overview).
-  if (getCachedAuthProfile() && !isUsingRealContract()) {
+  // No awarded contract yet — nothing to show here, so render the empty state
+  // instead of contract detail.
+  if (!isUsingRealContract()) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
         <Card>
@@ -8124,40 +8092,6 @@ function SprintOverview({
             >
               Sprint Milestones <IconChevron size={13} dir="right" />
             </button>
-            {!getCachedAuthProfile() && (
-            <button
-              onClick={resetDemo}
-              style={{
-                display: "flex",
-
-                alignItems: "center",
-
-                justifyContent: "space-between",
-
-                padding: "11px 14px",
-
-                border: "1px solid #E2E8F0",
-
-                borderRadius: 10,
-
-                background: "#fff",
-
-                color: "#334155",
-
-                fontSize: 13,
-
-                fontWeight: 600,
-
-                cursor: "pointer",
-
-                fontFamily: "Inter, sans-serif",
-
-                textAlign: "left",
-              }}
-            >
-              Reset demo data <IconChevron size={13} dir="right" />
-            </button>
-            )}
           </div>
           <div
             style={{
@@ -8645,14 +8579,14 @@ function ProjectSpecForm({
   // Form state
 
   const authProfile = getCachedAuthProfile();
-  const bizName = authProfile?.business || "Apokon Hardware MSME";
+  const bizName = authProfile?.business || "";
 
   const [barangay, setBarangay] = useState("");
   const [termsOpen, setTermsOpen] = useState(false);
 
-  const [repName, setRepName] = useState(authProfile?.name || "Ernesto Dela Vega");
+  const [repName, setRepName] = useState(authProfile?.name || "");
 
-  const [repEmail, setRepEmail] = useState(authProfile?.email || "ernesto@apokonhardware.com");
+  const [repEmail, setRepEmail] = useState(authProfile?.email || "");
 
   const [projTitle, setProjTitle] = useState("");
 
@@ -10712,11 +10646,11 @@ function ClientSidebar({
                 lineHeight: 1.3,
               }}
             >
-              {hasRealContract ? project.project : "E-Commerce Inventory Portal"}
+              {project.project}
             </div>
           )}
           <div style={{ fontSize: 11, color: "#64748B", marginTop: 2 }}>
-            {hasRealContract ? `${project.developer} · PSITS Dev` : "Marco Ramirez · PSITS Dev"}
+            {project.developer} · PSITS Dev
           </div>
         </div>
       )}
@@ -10984,7 +10918,7 @@ function ClientOverview({ isMobile, onNavigate }: { isMobile: boolean; onNavigat
   const remaining = Math.max(0, (project?.totalBudget ?? 0) - (project?.paidToDate ?? 0));
   const needsReview = phases.filter((p) => p.status === "in_review").length;
   const needsAttention = phases.filter((p) => p.status === "disputed").length;
-  const hasRealContractForBanner = !getCachedAuthProfile() || isUsingRealContract();
+  const hasRealContractForBanner = isUsingRealContract();
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <div>
@@ -11021,10 +10955,10 @@ function ClientOverview({ isMobile, onNavigate }: { isMobile: boolean; onNavigat
         </div>
       )}
       <BidsReceivedPanel />
-      {/* Contract/budget/activity cards show real data only — hidden for a
-          real enterprise user with no real contract, instead of the demo
-          seed project (same class of bug as the sidebar/header chips). */}
-      {!getCachedAuthProfile() || isUsingRealContract() ? (
+      {/* Contract/budget/activity cards show real data only — hidden until a
+          real contract is loaded (same class of gate as the sidebar/header
+          chips). */}
+      {isUsingRealContract() ? (
         <>
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr 1fr", gap: 16 }}>
             <Card style={{ padding: 20 }}>
@@ -11133,12 +11067,9 @@ function DisputesPage({ onSelectContract }: { onSelectContract?: (contractId: st
 }
 
 function ProjectContractsView({ onPostProject, onSelectContract, isMobile }: { onPostProject: () => void; onSelectContract?: (contractId: string) => void; isMobile?: boolean }) {
-  // Error handling: guard against empty project during reset
   const project = useProjectStore();
-  const safeProject = project ?? { project: "—", client: "—", totalBudget: 0, started: "—" } as unknown as typeof project;
-  // A real signed-in user only ever sees their own real contract (or none —
-  // never the fabricated demo history below, which previously showed for
-  // every real account regardless of whether it had any contract at all).
+  // This view only renders inside the signed-in enterprise portal, so the
+  // posted-project list is always the real Supabase-backed one.
   const isReal = !!getCachedAuthProfile();
 
   // Every project the enterprise has posted — not just ones that already
@@ -11174,23 +11105,17 @@ function ProjectContractsView({ onPostProject, onSelectContract, isMobile }: { o
     }
   }
 
-  const contracts = isReal
-    ? posted.map((p) => ({
-        id: p.id,
-        title: p.title,
-        client: safeProject.client,
-        status: p.status === "Open" ? "Open" : p.status === "Awarded" ? "Active" : "Closed",
-        budget: p.budget,
-        date: p.postedAt,
-        bidCount: p.bidCount,
-        contractId: contractIdByProject.get(p.id),
-        forfeitStatus: forfeitStatusByProject.get(p.id) ?? "none",
-      }))
-    : [
-        { id: "c1", title: safeProject.project, client: safeProject.client, status: "Active", budget: formatPeso(safeProject.totalBudget), date: safeProject.started, bidCount: 0, contractId: undefined as string | undefined, forfeitStatus: "none" as const },
-        { id: "c2", title: "Retail POS & Inventory System", client: "CityMall Tagum", status: "Completed", budget: "₱32,000", date: "Jul 2025", bidCount: 0, contractId: undefined as string | undefined, forfeitStatus: "none" as const },
-        { id: "c3", title: "Harvest Yield Analytics", client: "Mindanao Agri Holdings", status: "Pending Review", budget: "₱18,000", date: "Aug 2025", bidCount: 0, contractId: undefined as string | undefined, forfeitStatus: "none" as const },
-      ];
+  const contracts = posted.map((p) => ({
+    id: p.id,
+    title: p.title,
+    client: project.client,
+    status: p.status === "Open" ? "Open" : p.status === "Awarded" ? "Active" : "Closed",
+    budget: p.budget,
+    date: p.postedAt,
+    bidCount: p.bidCount,
+    contractId: contractIdByProject.get(p.id),
+    forfeitStatus: forfeitStatusByProject.get(p.id) ?? "none",
+  }));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
@@ -12439,10 +12364,9 @@ function MilestoneTrackingPage({
 
   const project = useProjectStore();
 
-  // A real user with no real contract loaded must never see the demo seed
-  // project's dispute/comment state (same mock-data-leak class fixed in
-  // StudentSidebar, ClientOverview, and ProjectContractsView).
-  const hasRealOrDemoProject = !getCachedAuthProfile() || isUsingRealContract();
+  // Milestone detail only renders once a real contract is loaded — same gate
+  // as StudentSidebar, ClientOverview, and ProjectContractsView.
+  const hasLoadedContract = isUsingRealContract();
 
   // The discussion panel below always centers on "the phase currently in
   // play" — the first not-yet-completed phase, or the last phase if every
@@ -12497,7 +12421,7 @@ function MilestoneTrackingPage({
     daysOverdue: p.client.daysLeft < 0 ? Math.abs(p.client.daysLeft) : 2,
   }));
 
-  const messages = hasRealOrDemoProject
+  const messages = hasLoadedContract
     ? (project.phases.find((p) => p.number === discussionPhaseNumber)?.comments ?? [])
     : [];
 
@@ -12568,7 +12492,7 @@ function MilestoneTrackingPage({
 
   const activePhase = clientPhases.find((p) => p.status === "review");
 
-  const hasDispute = hasRealOrDemoProject && clientPhases.some((p) => p.status === "disputed");
+  const hasDispute = hasLoadedContract && clientPhases.some((p) => p.status === "disputed");
 
   const stacked = isMobile || isTablet;
 
@@ -12859,7 +12783,7 @@ function MilestoneTrackingPage({
             <div style={{ flex: 1, minWidth: 0 }}>
               <SettingsView />
             </div>
-          ) : getCachedAuthProfile() && !isUsingRealContract() ? (
+          ) : !isUsingRealContract() ? (
             <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 20 }}>
               <div>
                 <h1 style={{ margin: "0 0 6px", fontSize: isMobile ? 20 : 24, fontWeight: 800, color: "#0F172A", letterSpacing: "-0.03em" }}>
@@ -12922,7 +12846,7 @@ function MilestoneTrackingPage({
                     letterSpacing: "-0.03em",
                   }}
                 >
-                  {isUsingRealContract() ? project.project : "E-Commerce Inventory Portal"}
+                  {project.project}
                 </h1>
                 <div
                   style={{
@@ -12935,87 +12859,45 @@ function MilestoneTrackingPage({
                     flexWrap: "wrap",
                   }}
                 >
-                  {/* Developer avatars */}
+                  {/* Developer avatar — this block only renders for a loaded real contract */}
                   <div style={{ display: "flex", alignItems: "center" }}>
-                    {(isUsingRealContract()
-                      ? [
-                          {
-                            initials:
-                              project.developer
-                                .trim()
-                                .split(/\s+/)
-                                .filter(Boolean)
-                                .map((p) => p[0])
-                                .slice(0, 2)
-                                .join("")
-                                .toUpperCase() || "?",
+                    <div
+                      title={project.developer}
+                      style={{
+                        width: 28,
 
-                            bg: ["#DBEAFE", "#1D4ED8"],
+                        height: 28,
 
-                            name: project.developer,
-                          },
-                        ]
-                      : [
-                          {
-                            initials: "MR",
+                        borderRadius: "50%",
 
-                            bg: ["#DBEAFE", "#1D4ED8"],
+                        flexShrink: 0,
 
-                            name: "Marco Ramirez",
-                          },
+                        background: "#DBEAFE",
 
-                          {
-                            initials: "TL",
+                        border: `2px solid #fff`,
 
-                            bg: ["#F5F3FF", "#6D28D9"],
+                        boxShadow: "0 0 0 1px #E2E8F0",
 
-                            name: "Tricia Lim",
-                          },
-                        ]
-                    ).map((dev, i) => (
-                      <div
-                        key={dev.initials}
-                        title={dev.name}
-                        style={{
-                          width: 28,
+                        display: "flex",
 
-                          height: 28,
+                        alignItems: "center",
 
-                          borderRadius: "50%",
+                        justifyContent: "center",
 
-                          flexShrink: 0,
+                        fontSize: 10,
 
-                          background: `linear-gradient(135deg, ${dev.bg[0]}, ${dev.bg[0]})`,
+                        fontWeight: 700,
 
-                          border: `2px solid #fff`,
-
-                          boxShadow: "0 0 0 1px #E2E8F0",
-
-                          display: "flex",
-
-                          alignItems: "center",
-
-                          justifyContent: "center",
-
-                          fontSize: 10,
-
-                          fontWeight: 700,
-
-                          color: dev.bg[1],
-
-                          marginLeft: i > 0 ? -8 : 0,
-
-                          zIndex: 2 - i,
-                        }}
-                      >
-                        <AvatarIcon kind="person" size={16} />
-                      </div>
-                    ))}
+                        color: "#1D4ED8",
+                      }}
+                    >
+                      <AvatarIcon kind="person" size={16} />
+                    </div>
                   </div>
                   <span
                     style={{ fontSize: 13, color: "#64748B", fontWeight: 500 }}
                   >
-                    {isUsingRealContract() ? project.developer : "Marco Ramirez + 1"}
+                    {project.developer}
                   </span>
                   <span
                     style={{
@@ -17287,7 +17169,7 @@ export default function App() {
                 }}
                 onLogout={handleLogout}
                 extra={
-                  !isMobile && (!getCachedAuthProfile() || isUsingRealContract())
+                  !isMobile && isUsingRealContract()
                     ? (() => {
                         const due = project.phases.find((p) => p.status === "active" || p.status === "in_review");
                         return due && due.dev.deadline && due.dev.deadline !== "TBD" ? (

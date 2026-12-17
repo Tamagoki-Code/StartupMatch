@@ -76,7 +76,8 @@ export function getAllowedPages(role: AppRole): AppPage[] {
 // Resolve AppRole from sign-in email + selected AuthPage role + verification status.
 // Edge cases: trimmed lower-case email, unknown email → fallback to selected role's base type.
 // Moderator detection: email ends with @psits.org.ph OR AuthPage role === 'admin'.
-// Enterprise detection: known client emails or AuthPage role === 'enterprise'.
+// Enterprise detection: AuthPage role === 'enterprise' (a signed-in account
+// uses its stored role, which is authoritative).
 // Otherwise student. Pending/rejected does not change role type — gating is done via PendingVerification UI.
 // _verification is intentionally unused for role resolution (kept for future extensibility and API symmetry).
 export function resolveRole(
@@ -105,16 +106,9 @@ export function resolveRole(
       return "admin"
     }
 
-    // Known enterprise client emails (from clientProfile.ts MOCK_CLIENTS)
-    const knownEnterprise = new Set([
-      "ernesto@apokonhardware.com.ph",
-      "rvillanueva@davaofrutis.com.ph",
-      "rcamacho@citymalltagum.com",
-    ])
-    if (
-      selectedRole === "enterprise" ||
-      (isValidEmail && knownEnterprise.has(em))
-    ) {
+    // Enterprise only via the selected role — the stored profile role above
+    // is authoritative for every signed-in account.
+    if (selectedRole === "enterprise") {
       return "enterprise"
     }
 
