@@ -1,15 +1,14 @@
 import { useSyncExternalStore } from "react"
 
 import { getCachedAuthProfile } from "./supabaseAuth"
+import type { VerificationStatus } from "./supabaseAuth"
 import { supabase } from "./lib/supabaseClient"
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
-export type VerificationStatus = "Verified" | "Pending Review" | "Under Review" | "Rejected"
+type ProjectStatus = "Completed" | "Disputed" | "Active"
 
-export type ProjectStatus = "Completed" | "Disputed" | "Active"
-
-export type BidStatus = "Pending" | "Awarded" | "Declined"
+type BidStatus = "Pending" | "Awarded" | "Declined"
 
 export interface DevLink {
   icon: "github" | "linkedin" | "globe"
@@ -37,7 +36,7 @@ export interface DevProject {
   tech: string[]
 }
 
-export interface PeerReview {
+interface PeerReview {
   id: string
 
   name: string
@@ -94,7 +93,7 @@ export interface MarketplaceProject {
   avatarUrl?: string | null
 }
 
-export interface DevIdentity {
+interface DevIdentity {
   name: string
 
   initials: string
@@ -114,7 +113,7 @@ export interface DevIdentity {
   verificationStatus: VerificationStatus
 }
 
-export interface DeveloperProfileData extends DevIdentity {
+interface DeveloperProfileData extends DevIdentity {
   availability: boolean
 
   stats: { projectsCompleted: number; peerScore: string; responseRate: string }
@@ -195,7 +194,7 @@ function emit() {
   })
 }
 
-export function subscribeDevStore(listener: () => void) {
+function subscribeDevStore(listener: () => void) {
   listeners.add(listener)
 
   return () => {
@@ -212,13 +211,6 @@ export function useDevProfile() {
 }
 
 // ─── Real profile data (skills, tools, portfolio, reviews) ──────────────────
-// True once real student_profiles/student_projects/peer_reviews data has
-// been loaded for the current account.
-let realDevActive = false
-
-export function isUsingRealDevProfile(): boolean {
-  return realDevActive
-}
 
 function formatMonthYear(d: string | null): string {
   if (!d) return "—"
@@ -337,7 +329,6 @@ export function loadRealDevProfileForCurrentUser() {
 
   fetchRealDevExtras(me.id)
     .then((extras) => {
-      realDevActive = true
       state = { ...state, profile: { ...state.profile, ...extras } }
       emit()
     })
@@ -347,10 +338,6 @@ export function loadRealDevProfileForCurrentUser() {
       state = { ...state, profile: { ...state.profile, ...EMPTY_DEV_EXTRAS } }
       emit()
     })
-}
-
-export function clearRealDevProfile() {
-  realDevActive = false
 }
 
 export function signInAs(email?: string) {

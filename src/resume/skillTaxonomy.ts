@@ -10,7 +10,7 @@ export type DevRole =
   | "Full Stack Developer"
   | "Data/ML Developer"
 
-export interface RoleSkills {
+interface RoleSkills {
   core: string[]
   supporting: string[]
 }

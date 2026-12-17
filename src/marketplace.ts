@@ -100,12 +100,12 @@ export function useMarketplaceProjects() {
   return { projects, loading, error, refresh }
 }
 
-export interface ProjectMilestoneInput {
+interface ProjectMilestoneInput {
   title: string
   dueDate: string // yyyy-mm-dd
 }
 
-export interface CreateProjectInput {
+interface CreateProjectInput {
   title: string
   description: string
   tags: string[]

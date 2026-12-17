@@ -4,13 +4,15 @@ import { supabase } from "./lib/supabaseClient"
 
 export type SupabaseRole = "student" | "enterprise" | "admin"
 
-export interface AuthedProfile {
+export type VerificationStatus = "Verified" | "Pending Review" | "Under Review" | "Rejected"
+
+interface AuthedProfile {
   id: string
   role: SupabaseRole
   name: string
   email: string
   initials: string | null
-  verificationStatus: "Verified" | "Pending Review" | "Under Review" | "Rejected"
+  verificationStatus: VerificationStatus
   // student-only
   title?: string | null
   school?: string | null
@@ -85,7 +87,7 @@ async function loadProfile(userId: string): Promise<AuthedProfile | null> {
 
 // ─── Public API ──────────────────────────────────────────────────────────────
 
-export interface SignUpInput {
+interface SignUpInput {
   fullName: string
   businessName?: string // required for role "enterprise"
   email: string
@@ -131,7 +133,7 @@ export async function signUpUser(input: SignUpInput): Promise<{ needsEmailConfir
   return { needsEmailConfirmation }
 }
 
-export interface SignInInput {
+interface SignInInput {
   email: string
   password: string
 }

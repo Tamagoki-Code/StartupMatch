@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from "react"
 
 import { getCachedAuthProfile } from "./supabaseAuth"
+import type { VerificationStatus } from "./supabaseAuth"
 import { supabase } from "./lib/supabaseClient"
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
-export interface ClientIdentity {
+interface ClientIdentity {
   name: string
 
   initials: string
@@ -22,8 +23,6 @@ export interface ClientIdentity {
 
   verificationStatus: VerificationStatus
 }
-
-export type VerificationStatus = "Verified" | "Pending Review" | "Under Review" | "Rejected"
 
 // ─── Empty value ──────────────────────────────────────────────────────────────
 
@@ -58,7 +57,7 @@ function emit() {
   listeners.forEach((listener) => listener())
 }
 
-export function subscribeClientStore(listener: () => void) {
+function subscribeClientStore(listener: () => void) {
   listeners.add(listener)
 
   return () => {
@@ -66,7 +65,7 @@ export function subscribeClientStore(listener: () => void) {
   }
 }
 
-export function getClientSnapshot(): ClientIdentity {
+function getClientSnapshot(): ClientIdentity {
   return state
 }
 

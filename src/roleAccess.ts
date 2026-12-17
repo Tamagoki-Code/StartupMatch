@@ -5,8 +5,8 @@
 // Student `milestone` intentionally excluded per clarification #3; toggle one line to restore
 // spec-literal read-only view if needed.
 
-import type { VerificationStatus } from "./devProfile"
 import { getCachedAuthProfile } from "./supabaseAuth"
+import type { VerificationStatus } from "./supabaseAuth"
 
 // ─── Page & role types ────────────────────────────────────────────────────────
 // Keep in sync with `page` union in App.tsx.

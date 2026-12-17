@@ -7,7 +7,7 @@ import { supabase } from "./lib/supabaseClient"
 
 const CAT5 = ["#2563EB", "#16A34A", "#D97706", "#7C3AED", "#0891B2"]
 
-export interface PlatformKpis {
+interface PlatformKpis {
   activeAgreements: number
   fulfillmentRate: number | null
   fulfillmentSample: number
@@ -16,25 +16,25 @@ export interface PlatformKpis {
   onTimeSample: number
 }
 
-export interface TechStackSlice {
+interface TechStackSlice {
   name: string
   pct: number
   fill: string
 }
 
-export interface BarangaySlice {
+interface BarangaySlice {
   name: string
   projects: number
   fill: string
 }
 
-export interface TrajectoryPoint {
+interface TrajectoryPoint {
   month: string
   bids: number
   completions: number
 }
 
-export interface PlatformAnalytics {
+interface PlatformAnalytics {
   kpis: PlatformKpis
   techStack: TechStackSlice[]
   barangays: BarangaySlice[]

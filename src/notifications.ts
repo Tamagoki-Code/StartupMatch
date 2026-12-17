@@ -12,12 +12,12 @@ import type { SprintNotifType } from "./contractTypes"
 // projectStore.ts versions of these only touch Supabase when a real contract
 // happens to be active (and don't return a Promise at all otherwise), which
 // doesn't fit the bell: notifications can exist before any contract does.
-export async function setNotificationRead(id: string, read: boolean): Promise<void> {
+async function setNotificationRead(id: string, read: boolean): Promise<void> {
   const { error } = await supabase.from("notifications").update({ read }).eq("id", id)
   if (error) throw error
 }
 
-export async function markAllNotificationsSeen(userId: string): Promise<void> {
+async function markAllNotificationsSeen(userId: string): Promise<void> {
   const { error } = await supabase
     .from("notifications")
     .update({ read: true })
@@ -26,7 +26,7 @@ export async function markAllNotificationsSeen(userId: string): Promise<void> {
   if (error) throw error
 }
 
-export interface NotificationRow {
+interface NotificationRow {
   id: string
   type: SprintNotifType
   time: string
