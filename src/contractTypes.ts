@@ -34,7 +34,7 @@ export interface PhaseComment {
   text: string
 }
 
-export interface PhaseView {
+interface PhaseView {
   title: string
 
   deadline: string

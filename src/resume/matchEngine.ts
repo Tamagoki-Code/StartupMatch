@@ -25,12 +25,6 @@ function getExtractor(onProgress?: (pct: number) => void): Promise<FeatureExtrac
   return extractorPromise
 }
 
-// Preloads the model so the UI can show a one-time "downloading AI model…"
-// step before the user starts uploading resumes.
-export function preloadMatchModel(onProgress?: (pct: number) => void): Promise<void> {
-  return getExtractor(onProgress).then(() => undefined)
-}
-
 async function embed(text: string, model: FeatureExtractionPipeline): Promise<Float32Array> {
   const output = await model(text, { pooling: "mean", normalize: true })
   return output.data as Float32Array
@@ -60,7 +54,7 @@ export function extractSkillsCanonical(text: string): Set<string> {
   return found
 }
 
-export function extractProjectDepth(text: string): { count: number; multiplier: number } {
+function extractProjectDepth(text: string): { count: number; multiplier: number } {
   const matches = text.match(/(?:project\s*\d+|github\.com\/|built\s+a|developed\s+a)/gi)
   const count = matches ? matches.length : 0
   const multiplier = count === 0 ? 0.25 : count === 1 ? 0.55 : count === 2 ? 0.8 : 1.0
@@ -69,7 +63,7 @@ export function extractProjectDepth(text: string): { count: number; multiplier: 
 
 // ─── Hybrid match score ──────────────────────────────────────────────────────
 
-export type MatchTier = "Strong Match" | "Medium Match" | "Weak Match"
+type MatchTier = "Strong Match" | "Medium Match" | "Weak Match"
 
 export interface HybridMatchResult {
   role: DevRole
@@ -91,7 +85,7 @@ export interface HybridMatchResult {
   depthScore: number
 }
 
-export async function computeHybridMatch(
+async function computeHybridMatch(
   resumeText: string,
   targetRole: DevRole,
   model: FeatureExtractionPipeline,

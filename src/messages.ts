@@ -29,7 +29,7 @@ function formatTimestamp(iso: string): string {
   }
 }
 
-export interface ConversationRow {
+interface ConversationRow {
   id: string
   otherProfileId: string
   otherName: string
@@ -41,7 +41,7 @@ export interface ConversationRow {
   unreadCount: number
 }
 
-export interface MessageRow {
+interface MessageRow {
   id: string
   senderId: string
   senderName: string

@@ -14,7 +14,7 @@ import type { CommentRole, ProjectPhase, SprintProject } from "./contractTypes"
 // every screen that renders contract details is gated behind
 // isUsingRealContract() and shows its own empty state otherwise, so none of
 // these fields reach the UI.
-export const EMPTY_PROJECT: SprintProject = {
+const EMPTY_PROJECT: SprintProject = {
   id: "",
   project: "",
   client: "",
@@ -60,7 +60,7 @@ export function hasAttemptedContractLoad(): boolean {
 // detail at a time — this is the list to pick from.
 let contractSummaries: realContracts.ContractSummary[] = []
 
-export function getContractSummaries(): realContracts.ContractSummary[] {
+function getContractSummaries(): realContracts.ContractSummary[] {
   return contractSummaries
 }
 
@@ -170,7 +170,7 @@ function emit() {
   })
 }
 
-export function subscribeProjectStore(listener: () => void) {
+function subscribeProjectStore(listener: () => void) {
   listeners.add(listener)
 
   return () => {
@@ -178,7 +178,7 @@ export function subscribeProjectStore(listener: () => void) {
   }
 }
 
-export function getProjectSnapshot(): SprintProject {
+function getProjectSnapshot(): SprintProject {
   return project
 }
 
